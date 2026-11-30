@@ -6,7 +6,9 @@ A doctor speaks in Hindi, Marathi, English or a mix. Parchi turns the dictation 
 > **Parchi records the doctor's words. It does not diagnose or prescribe.**
 > Hackathon prototype using **synthetic data only** — not a medical device, not for clinical use. No real messages or calls are ever sent.
 
-**Live demo:** _<add Cloud Run URL here>_ · **Repository:** https://github.com/mehulaswar06/parchi-ai
+**Live demo:** https://parchi-ai-971509146307.asia-south1.run.app · **Repository:** https://github.com/mehulaswar06/parchi-ai
+
+The live demo (Google Cloud Run, Mumbai) has ElevenLabs speech-to-text, Gemini extraction/corrections and ElevenLabs Hindi/Marathi audio enabled, with public-demo rate limits. Use synthetic data only.
 
 ---
 

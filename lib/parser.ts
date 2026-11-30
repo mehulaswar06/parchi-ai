@@ -200,7 +200,7 @@ export function parseTranscript(transcript: string): ParseResult {
 
   draft.diagnosis = diagnosis.length ? asSentence(diagnosis.join("; ")).replace(/\.$/, "") : null;
   if (/[\u0900-\u097F]/.test(transcript))
-    notes.push("Transcript contains Devanagari. The local parser only reads medicine names and numbers written in English letters (not e.g. “पैरासिटामोल”), and no Devanagari frequency, timing, duration or follow-up words — complete those fields manually, or use Gemini extraction.");
+    notes.push("Transcript contains Devanagari. Offline preparation only reads medicine names and numbers written in English letters (not e.g. “पैरासिटामोल”), and no Devanagari frequency, timing, duration or follow-up words — complete those fields manually, or use AI preparation.");
   if (unplaced.length) notes.push(`${unplaced.length} dictated sentence(s) could not be placed. Review them below.`);
 
   // Contract check — the plain schema view must always validate.

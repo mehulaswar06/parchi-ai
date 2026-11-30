@@ -51,10 +51,13 @@ jobs:
       - name: Verify Parchi pages and keyless health endpoints
         run: |
           set -e
-          curl -fsS http://localhost:3000/ | grep -q "Parchi records the doctor"
-          for p in new patients followups rx/rx-seed-1; do
+          curl -fsS http://localhost:3000/ | grep -q "The doctor speaks"            # landing page
+          curl -fsS http://localhost:3000/ | grep -q 'href="/dashboard"'            # Experience Parchi CTA
+          curl -fsS http://localhost:3000/dashboard | grep -q "documentation prototype" # working app shell
+          for p in dashboard new patients followups rx/rx-seed-1 rx/rx-seed-2 icon.svg; do
             test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/$p)" = "200" || { echo "/$p failed"; exit 1; }
           done
+          if [ -d app/suno ] || [ -d "app/(app)/suno" ]; then test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/suno)" = "200"; else echo "/suno not implemented (proposed channel) — skipped"; fi
           voice=$(curl -fsS http://localhost:3000/api/health/voice); echo "$voice"
           echo "$voice" | grep -q '"elevenLabsEnabled":false'
           echo "$voice" | grep -q '"tts":{"provider":"browser"'

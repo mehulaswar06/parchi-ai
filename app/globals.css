@@ -10,6 +10,13 @@
   --color-teal-900: #0f4c4c;
   --color-teal-800: #145e5e;
   --font-sans: "Inter", "Segoe UI", ui-sans-serif, system-ui, -apple-system, "Noto Sans Devanagari", "Nirmala UI", sans-serif;
+  /* Landing palette */
+  --color-cream: #f7f5ed;
+  --color-forest: #103d3b;
+  --color-forest-deep: #0b2c2a;
+  --color-jade: #00866a;
+  --color-sage: #e2ebe1;
+  --color-mute: #526461;
   --font-display: "Fraunces", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
 }
 
@@ -53,4 +60,34 @@ body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
 
 @media print {
   .no-print { display: none !important; }
+}
+
+/* ---------- Landing page ---------- */
+html { scroll-behavior: smooth; }
+.landing { background: var(--color-cream); color: var(--color-forest); }
+.landing ::selection { background: #00866a33; }
+.hairline { border-color: rgb(16 61 59 / 0.12); }
+.soft-shadow { box-shadow: 0 1px 0 rgb(16 61 59 / 0.04), 0 24px 48px -28px rgb(16 61 59 / 0.35); }
+.grain { background-image: radial-gradient(rgb(16 61 59 / 0.06) 1px, transparent 1px); background-size: 22px 22px; }
+
+@keyframes wave { 0%, 100% { transform: scaleY(0.35); } 50% { transform: scaleY(1); } }
+.wave span { display: inline-block; width: 3px; border-radius: 9999px; transform-origin: center; animation: wave 1.2s ease-in-out infinite; }
+.wave span:nth-child(3n) { animation-duration: 0.9s; }
+.wave span:nth-child(4n+1) { animation-duration: 1.4s; }
+.wave span:nth-child(5n+2) { animation-delay: -0.4s; }
+
+@keyframes rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+.rise { animation: rise 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.rise-2 { animation-delay: 0.12s; } .rise-3 { animation-delay: 0.24s; } .rise-4 { animation-delay: 0.36s; }
+
+@supports (animation-timeline: view()) {
+  .reveal { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% entry 40%; }
+}
+
+@keyframes dash { to { stroke-dashoffset: -24; } }
+.flow-line { stroke-dasharray: 6 6; animation: dash 1.4s linear infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .wave span, .rise, .reveal, .flow-line, .pulse-ring::before, .pulse-ring::after { animation: none !important; }
 }

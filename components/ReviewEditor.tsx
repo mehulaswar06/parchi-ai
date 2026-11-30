@@ -71,8 +71,7 @@ export function ReviewEditor({ rx }: { rx: Prescription }) {
               <AlertTriangle className="h-4 w-4" /> Unverified draft — doctor review required
             </span>
             <span className="flex items-center gap-2">
-              <Badge tone={rx.parser === "ai" ? "teal" : "neutral"}>{rx.parser === "ai" ? "Gemini AI extraction" : "Local rule-based parser"}</Badge>
-              {rx.parser === "ai" && rx.extraction && <span className="text-[11px] text-muted">{rx.extraction.model} · {(rx.extraction.latencyMs / 1000).toFixed(1)}s</span>}
+              <Badge tone={rx.parser === "ai" ? "teal" : "neutral"}>{rx.parser === "ai" ? "Prescription prepared" : "Prepared offline"}</Badge>
             </span>
           </div>
 
@@ -459,8 +458,8 @@ function CorrectionBox({ rx, onApplied }: { rx: Prescription; onApplied: () => v
         // Gemini failed: only fall back to the deterministic local parser, and say so.
         const local = parseCorrection(said, rx.draft);
         setResult(local.ok
-          ? { ...local, source: "local", notice: `Gemini unavailable (${j.error ?? "error"}). Interpreted by the local parser instead — check carefully.` }
-          : { ok: false, source: "local", error: `Gemini could not interpret this (${j.error ?? "error"}), and the local parser could not either: ${local.error}` });
+          ? { ...local, source: "local", notice: `AI unavailable (${j.error ?? "error"}). Interpreted offline instead — check carefully.` }
+          : { ok: false, source: "local", error: `This correction could not be interpreted (${j.error ?? "error"}). ${local.error}` });
       }
     } catch {
       setResult({ ok: false, error: "Could not reach the server to interpret the correction." });
@@ -505,7 +504,7 @@ function CorrectionBox({ rx, onApplied }: { rx: Prescription; onApplied: () => v
         {speech.transcribing ? <span className="inline-flex items-center gap-1"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Transcribing correction…</span>
           : interpreting ? <span className="inline-flex items-center gap-1"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Interpreting correction…</span>
           : speech.listening && speech.seconds !== null ? `Recording ${fmtSeconds(speech.seconds)} — tap to stop`
-          : `Voice via ${speech.provider === "elevenlabs" ? "ElevenLabs (cloud)" : "Browser"} · understood by ${ai?.enabled ? "Gemini" : "local parser"}`}
+          : `Speak or type one change at a time${ai?.enabled ? " · AI-assisted" : ""}`}
       </p>
       {speech.error && <p className="mt-2 text-xs text-red-700">{speech.error}</p>}
       {ai && !ai.enabled && hasDevanagari(text) && <p className="mt-2 text-xs text-amber-800">Devanagari corrections are not understood by the local correction parser. Retype it in romanised form, e.g. “Azithromycin teen din nahi, paanch din”.</p>}
@@ -526,7 +525,7 @@ function CorrectionBox({ rx, onApplied }: { rx: Prescription; onApplied: () => v
           {result.evidence && <p className="mt-1 text-xs text-muted">Doctor said: “{result.evidence}”</p>}
           {result.notice && <p className="mt-1 text-xs text-amber-900">{result.notice}</p>}
           <p className="mt-1 text-xs text-muted">
-            {result.source === "gemini" ? `Interpreted by Gemini (${result.model}).` : "Interpreted by the local parser."} Only this field will change. You will need to confirm again.
+            {result.source === "gemini" ? "AI-interpreted correction." : "Interpreted offline."} Only this field will change. You will need to confirm again.
           </p>
           <div className="mt-2 flex gap-2">
             <Button className="px-3 py-1.5 text-xs" onClick={apply}>Apply change</Button>

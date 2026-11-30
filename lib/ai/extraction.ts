@@ -66,13 +66,14 @@ export function fromExtraction(raw: unknown, transcript: string, model: string):
   const e = ExtractionSchema.parse(raw);
   const haystack = norm(transcript);
   const inTranscript = (s: string | null | undefined) => !!s && norm(s).length > 0 && haystack.includes(norm(s));
-  const notes: string[] = [`Draft extracted by Gemini (${model}). Verify every field against the transcript.`];
+  const notes: string[] = ["Draft prepared by AI from the dictation. Verify every field against the transcript."];
+  void model;
   const medicines: DraftMedicine[] = [];
 
   for (const m of e.medicines) {
     // Traceability: the medicine must have been spoken. Otherwise it is discarded, never shown as prescribed.
     if (!inTranscript(m.name_as_spoken) && !inTranscript(m.name)) {
-      notes.push(`Gemini returned "${m.name ?? m.name_as_spoken ?? "unnamed medicine"}", which could not be found in the transcript. It was discarded — add it manually if it was dictated.`);
+      notes.push(`The AI returned "${m.name ?? m.name_as_spoken ?? "unnamed medicine"}", which could not be found in the transcript. It was discarded — add it manually if it was dictated.`);
       continue;
     }
     const entry = m.name ? lookupExact(m.name) ?? lookupExact(m.name.split(/\s+/)[0]) : null; // exact only — no fuzzy substitution
@@ -85,7 +86,7 @@ export function fromExtraction(raw: unknown, transcript: string, model: string):
     if (m.name_as_spoken && m.name && spokenName !== norm(m.name)) {
       if (!/[\u0900-\u097F]/.test(m.name_as_spoken)) {
         // Same script, different spelling = the model changed the name. Doctor must explicitly accept it.
-        clarify.push({ field: "name", literal: m.name_as_spoken, reason: `Gemini changed the spoken name "${m.name_as_spoken}" to "${m.name}"` });
+        clarify.push({ field: "name", literal: m.name_as_spoken, reason: `The AI changed the spoken name "${m.name_as_spoken}" to "${m.name}"` });
       } else medNotes.push(`Heard as "${m.name_as_spoken}".`);
     }
 
@@ -109,7 +110,7 @@ export function fromExtraction(raw: unknown, transcript: string, model: string):
 
     for (const f of m.uncertain_fields) {
       if (clarify.some((c) => c.field === f)) continue;
-      clarify.push({ field: f, literal: literal || "—", reason: "Gemini marked this as uncertain" });
+      clarify.push({ field: f, literal: literal || "—", reason: "AI marked this as uncertain" });
     }
 
     medicines.push({
@@ -130,7 +131,7 @@ export function fromExtraction(raw: unknown, transcript: string, model: string):
 
   if (e.detected_languages.length) notes.push(`Detected language(s): ${e.detected_languages.join(", ")}.`);
   if (e.ignored_background.length) notes.push(`Ignored as unrelated to the prescription: ${e.ignored_background.map((s) => `"${s}"`).join("; ")}.`);
-  if (isEmptyExtraction(e)) notes.push("Gemini found no prescription content in this transcript. Nothing was invented — add details manually if they were dictated.");
+  if (isEmptyExtraction(e)) notes.push("The AI found no prescription content in this transcript. Nothing was invented — add details manually if they were dictated.");
   medicines.forEach((m) => { if (!catalogById(m.catalogId) && m.name) m.notes.push("Not in demo catalog — verify the name as spoken."); });
 
   const result: ParseResult = {

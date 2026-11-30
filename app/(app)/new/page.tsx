@@ -16,8 +16,8 @@ type Source = "sample" | "microphone" | "elevenlabs" | "typed";
 
 const SOURCE_LABEL: Record<Source, { text: string; tone: "teal" | "green" | "neutral" }> = {
   sample: { text: "Sample — scripted, not speech recognition", tone: "teal" },
-  elevenlabs: { text: "ElevenLabs transcription", tone: "green" },
-  microphone: { text: "Browser speech recognition", tone: "green" },
+  elevenlabs: { text: "Voice transcription", tone: "green" },
+  microphone: { text: "Voice transcription (browser)", tone: "green" },
   typed: { text: "Typed", tone: "neutral" },
 };
 
@@ -131,14 +131,14 @@ function NewPrescription() {
           j = await res.json().catch(() => ({ error: `Unexpected response (HTTP ${res.status}).` }));
           if (!res.ok) throw new Error(j.error ?? `AI extraction failed (HTTP ${res.status}).`);
         } catch (e) {
-          setAiError((e as Error).message || "Gemini extraction failed.");
+          setAiError((e as Error).message || "Prescription preparation failed.");
           setBusy(false);
           return; // transcript preserved; nothing created
         }
         try {
           result = fromExtraction(j.extraction, edited, j.model ?? aiModel ?? "gemini");
         } catch {
-          setAiError("Gemini's response failed validation in the browser. Nothing was extracted.");
+          setAiError("The AI response failed validation. Nothing was extracted.");
           setBusy(false);
           return;
         }
@@ -147,7 +147,7 @@ function NewPrescription() {
         extraction = { provider: "gemini", model: j.model ?? aiModel ?? "gemini", latencyMs: j.latencyMs ?? 0, languages: langs };
       } else {
         result = parseTranscript(edited);
-        if (mode === "local" && aiError) result.notes.unshift(`Gemini extraction failed (${aiError}). This draft was produced by the local rule-based parser instead.`);
+        if (mode === "local" && aiError) result.notes.unshift(`AI preparation failed (${aiError}). This draft was prepared offline from the transcript instead.`);
       }
       setAiError(null);
       const patient = actions.savePatient({
@@ -209,8 +209,8 @@ function NewPrescription() {
             title="Dictation"
             action={
               <div className="flex items-center gap-2">
-                <span title={cloud ? `Model: ${speech.model}` : "Web Speech API in this browser"} className="rounded-full border border-line bg-white px-2.5 py-1 text-xs font-semibold text-teal-900">
-                  {speech.provider === null ? "…" : cloud ? "ElevenLabs" : "Browser"}
+                <span title={cloud ? "Cloud voice transcription" : "Your browser's speech recognition"} className="rounded-full border border-line bg-white px-2.5 py-1 text-xs font-semibold text-teal-900">
+                  {speech.provider === null ? "…" : cloud ? "Voice transcription" : "Browser voice input"}
                 </span>
                 {cloud ? (
                   <span className="flex items-center gap-1 text-xs text-muted"><Languages className="h-3.5 w-3.5" /> Auto-detect language</span>
@@ -271,7 +271,7 @@ function NewPrescription() {
               placeholder="Dictate, or type here: e.g. “Bukhar teen din se… Paracetamol 650 din mein teen baar…”"
             />
             {source === "elevenlabs" && stt && (
-              <p className="mt-1 text-xs text-muted">Verbatim from ElevenLabs · model {stt.model}{stt.fallbackUsed ? " (fallback)" : ""}{stt.languageCode ? ` · detected language: ${stt.languageCode}` : ""}. Nothing was auto-corrected.</p>
+              <p className="mt-1 text-xs text-muted">Verbatim transcription{stt.languageCode ? ` · detected language: ${stt.languageCode}` : ""}. Nothing was auto-corrected.</p>
             )}
             {hasDevanagari(edited) && (
               <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
@@ -292,20 +292,20 @@ function NewPrescription() {
           {aiAvailable && (
             <label className="mt-4 flex items-start gap-3 rounded-xl border border-line p-3 text-sm">
               <input type="checkbox" checked={useAi} onChange={(e) => setUseAi(e.target.checked)} className="mt-0.5 h-4 w-4 accent-emerald-600" />
-              <span><span className="flex items-center gap-1 font-semibold"><Sparkles className="h-4 w-4 text-emerald-600" /> Use Gemini AI extraction <span className="font-normal text-muted">· {aiModel}</span></span><span className="text-muted">Sends this synthetic transcript (not patient details) to Google Gemini to structure Hindi, Marathi, English or mixed dictation. If it fails you&apos;ll be asked before the local parser is used.</span></span>
+              <span><span className="flex items-center gap-1 font-semibold"><Sparkles className="h-4 w-4 text-emerald-600" /> Prepare prescription with AI</span><span className="text-muted">Understands Hindi, Marathi, English and mixed dictation. Sends this synthetic transcript (not patient details) to Google Gemini. If it fails, you&apos;ll be asked before continuing without AI.</span></span>
             </label>
           )}
 
           {aiError && (
             <div role="alert" className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">
-              <p className="font-semibold">Gemini extraction did not succeed. No draft was created.</p>
+              <p className="font-semibold">Prescription preparation did not succeed. No draft was created.</p>
               <p className="mt-1">{aiError}</p>
               <p className="mt-1 text-xs">Your transcript is unchanged above.</p>
               <div className="mt-2 flex flex-wrap gap-2">
-                <Button variant="secondary" className="px-3 py-1.5 text-xs" onClick={() => generate("auto")} disabled={busy}>Retry Gemini</Button>
-                <Button variant="secondary" className="px-3 py-1.5 text-xs" onClick={() => generate("local")} disabled={busy}>Use local parser instead</Button>
+                <Button variant="secondary" className="px-3 py-1.5 text-xs" onClick={() => generate("auto")} disabled={busy}>Try again</Button>
+                <Button variant="secondary" className="px-3 py-1.5 text-xs" onClick={() => generate("local")} disabled={busy}>Continue without AI</Button>
               </div>
-              {hasDevanagari(edited) && <p className="mt-2 text-xs">Note: the local parser cannot read Devanagari frequency, timing or duration; those fields will need manual entry.</p>}
+              {hasDevanagari(edited) && <p className="mt-2 text-xs">Note: without AI, Devanagari frequency, timing and duration cannot be read; those fields will need manual entry.</p>}
             </div>
           )}
           {genError && <p role="alert" className="mt-3 text-sm text-red-700">{genError}</p>}
@@ -313,7 +313,7 @@ function NewPrescription() {
 
           <Button onClick={() => generate("auto")} disabled={busy || typing || speech.transcribing || speech.listening} className="mt-5 w-full py-3.5 text-base">
             {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Wand2 className="h-5 w-5" />}
-            {busy ? (useAi && aiAvailable && !aiError ? "Structuring your dictation..." : "Structuring draft…") : "Generate draft"}
+            {busy ? "Structuring your dictation…" : "Generate draft"}
           </Button>
           <p className="mt-2 text-center text-xs text-muted">The draft is unverified until you review and confirm it.</p>
         </Card>

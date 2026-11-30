@@ -27,7 +27,7 @@ export function validateDraft(rx: Pick<Prescription, "draft" | "unplaced" | "ack
   const issues: Issue[] = [];
   const acked = new Set(rx.acknowledged);
 
-  if (rx.parser === "ai") issues.push({ key: "ai-source", level: "warning", message: "This draft was extracted by Gemini AI. Verify every field against the source transcript." });
+  if (rx.parser === "ai") issues.push({ key: "ai-source", level: "warning", message: "This draft was prepared by AI. Verify every field against the dictation." });
   if (!d.medicines.length) issues.push({ key: "no-meds", level: "warning", message: "No medicines in this draft. Add one if any were dictated." });
   if (!d.diagnosis) issues.push({ key: "no-dx", level: "warning", message: "No diagnosis / complaint recorded. Add it if the doctor dictated one." });
   if (d.follow_up_days === null) issues.push({ key: "no-fu", level: "warning", message: "No follow-up interval recorded." });

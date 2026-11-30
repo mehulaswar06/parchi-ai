@@ -1,6 +1,8 @@
 # Parchi — *Bolkar likho. Samajhkar lo.*
 
-**Voice-first prescription documentation and patient instructions for busy Indian government OPDs.**
+> **The doctor shouldn't have to type. The patient shouldn't have to read.**
+
+**A voice-first prescription assistant for Bharat.**
 A doctor speaks in Hindi, Marathi, English or a mix. Parchi turns the dictation into a structured prescription draft, flags everything missing or ambiguous, waits for the doctor to review and sign, then produces a printable prescription and a patient-language voice message.
 
 > **Parchi records the doctor's words. It does not diagnose or prescribe.**
@@ -40,15 +42,16 @@ Parchi lets the doctor keep doing what is fastest — speaking — and adds the 
 | Patient audio | Browser speech synthesis (clearly labelled fallback) | **ElevenLabs eleven_v3** Hindi & Marathi MP3 voice message |
 | WhatsApp message | **Preview only — never sent** | **Preview only — never sent** |
 | Follow-up phone check-in | **Simulation only — no call placed** | **Simulation only — no call placed** |
+| Parchi Suno (basic-phone call-in line) | **Proposed — shown on the landing page, not built** | **Proposed — not built** |
 
 ### Actual vs simulated delivery
 - **Real:** printable PDF download; real MP3 audio file you can play and download (with ElevenLabs configured).
-- **Simulated:** the WhatsApp screen is a local preview labelled *"WhatsApp preview — not sent."* The follow-up "call" is an on-screen simulation (press 1 / 2) labelled *"Simulation — no call placed."* Parchi has **no** WhatsApp, SMS or telephony integration.
+- **Simulated:** the WhatsApp screen is a local preview labelled *"WhatsApp preview — not sent."* The follow-up "call" is an on-screen simulation (press 1 / 2) labelled *"Simulation — no call placed."* **Parchi Suno** (call in, verify a prescription PIN, listen) is a *proposed* channel illustrated on the landing page; there is no phone number or telephony code. Parchi has **no** WhatsApp, SMS or telephony integration.
 
 ## End-to-end workflow
 
 ```
-Dashboard ─► New Prescription
+Landing page (/) ─► Experience Parchi ─► Dashboard (/dashboard) ─► New Prescription
    │  pick/enter synthetic patient · tick consent ("Patient ne recording ke liye haan kaha")
    ▼
 Dictate (mic / sample / type) ──► editable transcript (original capture preserved)
@@ -77,7 +80,8 @@ A5 PDF  ·  Patient audio (Hindi/Marathi)  ·  WhatsApp preview (not sent)  ·  
 ```
 Browser (client components)                         Next.js server (route handlers)
 ───────────────────────────                         ───────────────────────────────
-app/page.tsx         dashboard                      /api/health/voice   STT + TTS status (no secrets)
+app/page.tsx         landing page (static)          /api/health/voice   STT + TTS status (no secrets)
+app/(app)/dashboard  working app dashboard
 app/new              patient + dictation            /api/health/ai      Gemini status (no secrets)
 app/rx/[id]          review ↔ confirmed outputs     /api/voice/transcribe  audio → ElevenLabs STT
 app/patients, app/followups                         /api/extract        transcript → Gemini → Zod
@@ -100,7 +104,7 @@ cd parchi-ai
 docker compose up --build
 ```
 
-Open **http://localhost:3000**. No `.env` file, API key or login is required — the app starts in **keyless demo mode** (sample dictation, local parser, browser speech, PDF, browser-voice fallback).
+Open **http://localhost:3000** for the Parchi landing page, then click **Experience Parchi** (or go to **/dashboard**) for the working app. No `.env` file, API key or login is required — the app starts in **keyless demo mode** (sample dictation, local parser, browser speech, PDF, browser-voice fallback).
 
 ### Node.js
 
@@ -133,7 +137,7 @@ Each feature turns on only when its flag is `true` **and** its key is present. C
 
 ## Judge demo (≈ 3 minutes, keyless)
 
-1. **Dashboard** loads immediately — 3 synthetic patients, today's stats, worklist. Click **New Prescription**.
+1. Open the **landing page** and scroll the six-step journey (≈30 s), then click **Experience Parchi** → the **dashboard** opens (3 synthetic patients, stats, worklist). Click **New Prescription**.
 2. Choose **Asha Kumari**, tick **"Patient ne recording ke liye haan kaha"** (the mic is disabled until consent).
 3. Click **Play sample dictation** (scripted text, labelled as such), then **Generate draft**.
 4. On the review screen note: **red blockers** for doses that were never dictated (Parchi never infers dose from strength), a yellow warning for Azithromycin's missing food timing, and the "unverified draft" banner.

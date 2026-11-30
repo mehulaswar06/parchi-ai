@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BellRing, FlaskConical, LayoutDashboard, PlusCircle, ShieldAlert, Users } from "lucide-react";
+import { BellRing, LayoutDashboard, PlusCircle, ShieldAlert, Users } from "lucide-react";
 import type { ReactNode } from "react";
 
 const NAV = [
-  { href: "/", label: "Dashboard", short: "Home", icon: LayoutDashboard },
+  { href: "/dashboard", label: "Dashboard", short: "Home", icon: LayoutDashboard },
   { href: "/new", label: "New Prescription", short: "New", icon: PlusCircle },
   { href: "/patients", label: "Patients", short: "Patients", icon: Users },
   { href: "/followups", label: "Follow-ups", short: "Follow-ups", icon: BellRing },
@@ -14,7 +14,7 @@ const NAV = [
 
 export function Logo() {
   return (
-    <Link href="/" className="flex items-center gap-2.5" aria-label="Parchi home">
+    <Link href="/" className="flex items-center gap-2.5" aria-label="Parchi — home page">
       <span className="relative grid h-9 w-9 place-items-center rounded-xl bg-teal-900 text-white shadow-sm">
         <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>
           <path d="M7 3h7l4 4v14H7z" strokeLinejoin="round" />
@@ -32,18 +32,15 @@ export function Logo() {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const path = usePathname();
-  const active = (href: string) => (href === "/" ? path === "/" : path.startsWith(href) || (href === "/new" && path.startsWith("/rx")));
+  const active = (href: string) => path.startsWith(href) || (href === "/new" && path.startsWith("/rx"));
 
   return (
     <div className="min-h-screen pb-24 md:pb-0">
-      {/* Permanent safety notice */}
-      <div className="no-print bg-teal-950 text-teal-50">
-        <div className="mx-auto flex max-w-7xl items-center gap-2 px-4 py-2 text-xs sm:text-[13px]">
-          <ShieldAlert className="h-4 w-4 shrink-0 text-emerald-300" aria-hidden />
-          <p>
-            <strong className="font-semibold">Parchi records the doctor&apos;s words. It does not diagnose or prescribe.</strong>
-            <span className="hidden text-teal-200 sm:inline"> · Synthetic data prototype — not for clinical use.</span>
-          </p>
+      {/* Persistent, discreet product notice */}
+      <div className="no-print border-b border-line bg-ivory-deep/70 text-muted">
+        <div className="mx-auto flex max-w-7xl items-center gap-2 px-4 py-1.5 text-[12px]">
+          <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-emerald-700" aria-hidden />
+          <p>Parchi is a healthcare documentation prototype. Not for clinical use. <span className="hidden sm:inline">It records the doctor&apos;s words — it does not diagnose or prescribe. Synthetic patients only.</span></p>
         </div>
       </div>
 
@@ -62,9 +59,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               </Link>
             ))}
           </nav>
-          <span className="flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-100 px-3 py-1 text-xs font-bold uppercase tracking-wide text-amber-900" title="All data is synthetic. Nothing is sent to patients.">
-            <FlaskConical className="h-3.5 w-3.5" aria-hidden /> Demo Mode
-          </span>
+          <Link href="/" className="hidden text-sm font-medium text-muted hover:text-teal-900 lg:inline">About Parchi</Link>
         </div>
       </header>
 

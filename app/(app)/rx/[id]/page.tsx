@@ -18,7 +18,7 @@ export default function PrescriptionPage() {
   const rx = db.prescriptions.find((r) => r.id === id);
   const patient = rx && db.patients.find((p) => p.id === rx.patientId);
   if (!rx || !patient)
-    return <Empty icon={<FileQuestion className="h-6 w-6" />} title="Prescription not found" body="It may have been deleted, or demo data was reset in this browser." action={<LinkButton href="/">Back to dashboard</LinkButton>} />;
+    return <Empty icon={<FileQuestion className="h-6 w-6" />} title="Prescription not found" body="It may have been deleted, or demo data was reset in this browser." action={<LinkButton href="/dashboard">Back to dashboard</LinkButton>} />;
 
   const confirmed = isConfirmed(rx);
 
@@ -26,7 +26,7 @@ export default function PrescriptionPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <Link href="/" className="mb-2 inline-flex items-center gap-1 text-sm text-muted hover:text-teal-900"><ArrowLeft className="h-4 w-4" /> Dashboard</Link>
+          <Link href="/dashboard" className="mb-2 inline-flex items-center gap-1 text-sm text-muted hover:text-teal-900"><ArrowLeft className="h-4 w-4" /> Dashboard</Link>
           <h1 className="font-display text-3xl font-semibold text-teal-950">{patient.name}</h1>
           <p className="text-sm text-muted">
             {patient.age ?? "—"} y · {patient.sex} · prefers {patient.language === "hi" ? "Hindi" : "Marathi"} · {patient.phone || "no phone"} · created {fmtDateTime(rx.createdAt)}
@@ -35,7 +35,7 @@ export default function PrescriptionPage() {
         <div className="flex flex-wrap items-center gap-2">
           {confirmed ? <Badge tone="green"><ShieldCheck className="h-3.5 w-3.5" /> Doctor-confirmed</Badge> : <Badge tone="amber">Unverified draft</Badge>}
           {rx.seeded && <Badge>Seeded demo record</Badge>}
-          <Button variant="danger" className="px-3 py-1.5 text-xs" onClick={() => { actions.deleteRx(rx.id); router.push("/"); }}><Trash2 className="h-3.5 w-3.5" /> Discard</Button>
+          <Button variant="danger" className="px-3 py-1.5 text-xs" onClick={() => { actions.deleteRx(rx.id); router.push("/dashboard"); }}><Trash2 className="h-3.5 w-3.5" /> Discard</Button>
         </div>
       </div>
 

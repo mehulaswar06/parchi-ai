@@ -187,7 +187,7 @@ function AudioPanel({ rx, patient }: { rx: Prescription; patient: Patient }) {
         title="Voice message"
         action={
           <span className="flex items-center gap-2">
-            {tts === null ? <Badge>…</Badge> : cloud ? <Badge tone="teal"><Sparkles className="h-3 w-3" /> ElevenLabs · {tts.model}</Badge> : <Badge tone="amber">Browser TTS (fallback)</Badge>}
+            {tts === null ? <Badge>…</Badge> : cloud ? <Badge tone="teal"><Sparkles className="h-3 w-3" /> Patient voice message</Badge> : <Badge tone="amber">Device voice (fallback)</Badge>}
           </span>
         }
       />
@@ -238,8 +238,8 @@ function AudioPanel({ rx, patient }: { rx: Prescription; patient: Patient }) {
                 <a href={clipUrl} download={fileName} className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-3 py-2 text-sm font-semibold text-teal-900 hover:border-emerald-500"><Download className="h-4 w-4" /> MP3</a>
               </div>
               <p className="mt-2 text-xs text-muted">
-                ElevenLabs {clip.model} · generated {new Date(clip.createdAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}
-                {reused ? " · reused saved audio (no new API call)" : ` · ${(clip.latencyMs / 1000).toFixed(1)}s`} · revision {clip.revision}
+                Generated {new Date(clip.createdAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })} from the confirmed prescription
+                {reused ? " · saved for replay (no new generation)" : ""}
               </p>
             </>
           ) : (
@@ -252,7 +252,7 @@ function AudioPanel({ rx, patient }: { rx: Prescription; patient: Patient }) {
                 {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Volume2 className="h-4 w-4" />}
                 {generating ? "Generating voice message… (can take ~15 s)" : "Generate Voice Message"}
               </Button>
-              <p className="mt-2 text-xs text-muted">Uses ElevenLabs credits once per language and revision. Nothing is generated automatically.</p>
+              <p className="mt-2 text-xs text-muted">Generated once per language for this confirmed version, then saved for replay. Nothing is generated automatically.</p>
             </>
           )}
           {error && <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{error} You can use the browser voice fallback below.</p>}
@@ -262,7 +262,7 @@ function AudioPanel({ rx, patient }: { rx: Prescription; patient: Patient }) {
       {/* Browser fallback: always honest about what it is */}
       {(!cloud || showBrowser || error) ? (
         <div className="mt-4 rounded-2xl border border-dashed border-line p-4">
-          <p className="mb-2 text-sm font-semibold text-teal-950">Browser TTS (fallback) — device voice, not ElevenLabs</p>
+          <p className="mb-2 text-sm font-semibold text-teal-950">Device voice (fallback) — your browser&apos;s built-in voice, lower quality</p>
           {browser.warning && <p className="mb-3 flex gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />{browser.warning}</p>}
           <div className="flex gap-2">
             <Button onClick={() => { stopMp3(); browser.play(); }} disabled={!browser.supported || browser.playing}><Play className="h-4 w-4" /> Play</Button>
@@ -349,7 +349,7 @@ function WhatsAppPreview({ patient, script, clipUrl, cloud, browserPlaying, onBr
               {hasMp3 && <span className="text-[11px] text-slate-600">{fmtDur(dur)}</span>}
             </div>
             <p className="mt-1 text-right text-[10px] text-slate-500">
-              {hasMp3 ? "Voice note · ElevenLabs MP3" : cloud ? "Generate the voice message first" : "Voice note · browser TTS fallback"} · {now} · not sent
+              {hasMp3 ? "Voice note" : cloud ? "Generate the voice message first" : "Voice note · device voice"} · {now} · not sent
             </p>
           </div>
           <div className="ml-auto max-w-[85%] whitespace-pre-line rounded-xl rounded-tr-none bg-[#dcf8c6] p-2.5 text-[13px] leading-snug text-slate-800 shadow-sm" lang="hi">

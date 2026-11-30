@@ -1,0 +1,56 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ivory: #fbf8f1;
+  --color-ivory-deep: #f4efe3;
+  --color-ink: #1c2a2a;
+  --color-muted: #5b6b68;
+  --color-line: #e7e0cf;
+  --color-teal-950: #082f2f;
+  --color-teal-900: #0f4c4c;
+  --color-teal-800: #145e5e;
+  --font-sans: "Inter", "Segoe UI", ui-sans-serif, system-ui, -apple-system, "Noto Sans Devanagari", "Nirmala UI", sans-serif;
+  --font-display: "Fraunces", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+}
+
+html { background: var(--color-ivory); color: var(--color-ink); }
+body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+
+.font-display { font-family: var(--font-display); letter-spacing: -0.01em; }
+
+.card {
+  background: #fffdf8;
+  border: 1px solid var(--color-line);
+  border-radius: 1.25rem;
+  box-shadow: 0 1px 0 rgba(28, 42, 42, 0.03), 0 8px 24px -18px rgba(15, 76, 76, 0.35);
+}
+
+.field {
+  width: 100%;
+  border: 1px solid var(--color-line);
+  background: #fff;
+  border-radius: 0.75rem;
+  padding: 0.6rem 0.8rem;
+  font-size: 0.95rem;
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.field:focus { border-color: #059669; box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.15); }
+.field-missing { border-color: #f87171; background: #fff7f7; }
+
+@keyframes pulse-ring {
+  0% { transform: scale(0.95); opacity: 0.6; }
+  100% { transform: scale(1.5); opacity: 0; }
+}
+.pulse-ring::before, .pulse-ring::after {
+  content: ""; position: absolute; inset: 0; border-radius: 9999px; background: rgb(16 185 129 / 0.45);
+  animation: pulse-ring 1.6s cubic-bezier(0.2, 0.6, 0.4, 1) infinite;
+}
+.pulse-ring::after { animation-delay: 0.8s; }
+
+@keyframes flash-change { 0%, 60% { background: #fde68a; } 100% { background: #fef9c3; } }
+.changed { animation: flash-change 2.2s ease-out; background: #fef9c3; }
+
+@media print {
+  .no-print { display: none !important; }
+}

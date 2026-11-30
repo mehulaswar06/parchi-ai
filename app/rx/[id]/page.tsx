@@ -1,0 +1,84 @@
+"use client";
+
+import Link from "next/link";
+import { useParams, useRouter } from "next/navigation";
+import { ArrowLeft, BellRing, FileQuestion, PencilLine, ShieldCheck, Trash2 } from "lucide-react";
+import { ConfirmedOutputs } from "@/components/ConfirmedOutputs";
+import { ReviewEditor, TimingChart } from "@/components/ReviewEditor";
+import { Badge, Button, Card, Empty, LinkButton, Loading, fmtDateTime } from "@/components/ui";
+import { ingredientLabel } from "@/lib/validate";
+import { actions, isConfirmed, useDB } from "@/lib/store";
+
+export default function PrescriptionPage() {
+  const { id } = useParams<{ id: string }>();
+  const router = useRouter();
+  const db = useDB();
+  if (!db) return <Loading />;
+
+  const rx = db.prescriptions.find((r) => r.id === id);
+  const patient = rx && db.patients.find((p) => p.id === rx.patientId);
+  if (!rx || !patient)
+    return <Empty icon={<FileQuestion className="h-6 w-6" />} title="Prescription not found" body="It may have been deleted, or demo data was reset in this browser." action={<LinkButton href="/">Back to dashboard</LinkButton>} />;
+
+  const confirmed = isConfirmed(rx);
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <Link href="/" className="mb-2 inline-flex items-center gap-1 text-sm text-muted hover:text-teal-900"><ArrowLeft className="h-4 w-4" /> Dashboard</Link>
+          <h1 className="font-display text-3xl font-semibold text-teal-950">{patient.name}</h1>
+          <p className="text-sm text-muted">
+            {patient.age ?? "—"} y · {patient.sex} · prefers {patient.language === "hi" ? "Hindi" : "Marathi"} · {patient.phone || "no phone"} · created {fmtDateTime(rx.createdAt)}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {confirmed ? <Badge tone="green"><ShieldCheck className="h-3.5 w-3.5" /> Doctor-confirmed</Badge> : <Badge tone="amber">Unverified draft</Badge>}
+          {rx.seeded && <Badge>Seeded demo record</Badge>}
+          <Button variant="danger" className="px-3 py-1.5 text-xs" onClick={() => { actions.deleteRx(rx.id); router.push("/"); }}><Trash2 className="h-3.5 w-3.5" /> Discard</Button>
+        </div>
+      </div>
+
+      {!confirmed ? (
+        <ReviewEditor rx={rx} />
+      ) : (
+        <>
+          <Card className="overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-emerald-200 bg-emerald-50 px-5 py-3">
+              <span className="flex items-center gap-2 text-sm font-semibold text-emerald-900">
+                <ShieldCheck className="h-5 w-5" /> Confirmed by {rx.confirmation!.doctorName} · {fmtDateTime(rx.confirmation!.at)}
+              </span>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="secondary" className="px-3 py-1.5 text-xs" onClick={() => actions.reopen(rx.id)}><PencilLine className="h-3.5 w-3.5" /> Edit (needs reconfirmation)</Button>
+                <LinkButton href="/followups" variant="secondary" className="px-3 py-1.5 text-xs"><BellRing className="h-3.5 w-3.5" /> Follow-up</LinkButton>
+              </div>
+            </div>
+            <div className="space-y-4 p-5 sm:p-6">
+              <p><span className="text-xs font-semibold uppercase tracking-wide text-muted">Diagnosis / complaint</span><br /><span className="font-medium">{rx.draft.diagnosis ?? "Not recorded"}</span></p>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[560px] text-sm">
+                  <thead><tr className="text-left text-xs uppercase tracking-wide text-muted">{["Medicine", "Strength", "Dose", "Frequency", "Food timing", "Duration"].map((h) => <th key={h} className="border-b border-line pb-2 pr-3 font-semibold">{h}</th>)}</tr></thead>
+                  <tbody>
+                    {rx.draft.medicines.map((m) => (
+                      <tr key={m.id} className="border-b border-line">
+                        <td className="py-2.5 pr-3"><span className="font-semibold text-teal-950">{m.name}</span>{ingredientLabel(m.catalogId) && <span className="block text-xs text-muted">{ingredientLabel(m.catalogId)}</span>}</td>
+                        <td className="pr-3">{m.strength}</td><td className="pr-3">{m.dose}</td><td className="pr-3">{m.frequency}</td><td className="pr-3">{m.timing ?? "Not specified"}</td><td>{m.duration_days} days</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <TimingChart medicines={rx.draft.medicines} />
+              <div className="grid gap-4 sm:grid-cols-2">
+                <p><span className="text-xs font-semibold uppercase tracking-wide text-muted">Advice</span><br />{rx.draft.advice.length ? rx.draft.advice.join(" ") : "None"}</p>
+                <p><span className="text-xs font-semibold uppercase tracking-wide text-muted">Follow-up</span><br />{rx.draft.follow_up_days ? `After ${rx.draft.follow_up_days} days` : "Not specified"}</p>
+              </div>
+              <p className="text-[11px] text-muted">{rx.confirmation!.doctorLabel} · fingerprint {rx.confirmation!.fingerprint} · demo confirmation, not a legally valid electronic signature.</p>
+            </div>
+          </Card>
+          <ConfirmedOutputs rx={rx} patient={patient} />
+        </>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,65 @@
+/** Hinglish vocabulary used by the deterministic demo parser and patient scripts. */
+
+export const NUMBER_WORDS: Record<string, number> = {
+  ek: 1, one: 1, do: 2, two: 2, teen: 3, tin: 3, three: 3, char: 4, chaar: 4, four: 4,
+  paanch: 5, panch: 5, paach: 5, five: 5, chhe: 6, chhah: 6, cheh: 6, six: 6, saat: 7, seven: 7,
+  aath: 8, eight: 8, nau: 9, nine: 9, das: 10, ten: 10, gyarah: 11, barah: 12, pandrah: 15,
+  bees: 20, tees: 30,
+};
+
+export const NUMBER_PATTERN = `(\\d+|${Object.keys(NUMBER_WORDS).join("|")})`;
+
+export function toNumber(token: string): number | null {
+  if (/^\d+$/.test(token)) return parseInt(token, 10);
+  return NUMBER_WORDS[token.toLowerCase()] ?? null;
+}
+
+export interface Frequency { code: string; label: string; hi: string; mr: string; slots: ("morning" | "afternoon" | "evening" | "night")[] | null; patterns: RegExp[] }
+
+/** Order matters: more specific phrases first. `slots` is set ONLY when the time of day was explicitly part of the phrase (never inferred from a count). */
+export const FREQUENCIES: Frequency[] = [
+  { code: "BD", label: "Twice a day — morning & evening (BD)", hi: "दिन में दो बार, सुबह और शाम", mr: "दिवसातून दोनदा, सकाळी आणि संध्याकाळी", slots: ["morning", "evening"], patterns: [/subah[\s-]*(aur\s+)?shaam/i, /morning\s*(and|&)\s*evening/i] },
+  { code: "TDS", label: "Three times a day (TDS)", hi: "दिन में तीन बार", mr: "दिवसातून तीन वेळा", slots: null, patterns: [/(din\s+(mein|me)\s+)?(teen|tin|3)\s*(baar|bar|times)/i, /\b(tds|tid|thrice)\b/i] },
+  { code: "QID", label: "Four times a day (QID)", hi: "दिन में चार बार", mr: "दिवसातून चार वेळा", slots: null, patterns: [/(din\s+(mein|me)\s+)?(char|chaar|4)\s*(baar|bar|times)/i, /\bqid\b/i] },
+  { code: "BD2", label: "Twice a day (BD)", hi: "दिन में दो बार", mr: "दिवसातून दोनदा", slots: null, patterns: [/(din\s+(mein|me)\s+)?\b(do|2)\s*(baar|bar|times)/i, /\b(bd|bid|twice)\b/i] },
+  { code: "OD", label: "Once a day (OD)", hi: "दिन में एक बार", mr: "दिवसातून एकदा", slots: null, patterns: [/\b(ek|1)\s*(baar|bar)\s*(roz|rozana|daily)/i, /\b(roz|rozana|din\s+(mein|me))\s*(ek|1)\s*(baar|bar)/i, /\bonce\s+(a\s+)?daily\b|\bonce\s+a\s+day\b|\bod\b/i] },
+  { code: "HS", label: "Once at night (HS)", hi: "रात को सोते समय", mr: "रात्री झोपताना", slots: ["night"], patterns: [/raat\s+ko\s+(sote\s+(samay|waqt)\s*)?(ek\s+baar)?/i, /\b(hs|at\s+bedtime)\b/i] },
+  { code: "SOS", label: "Only when needed (SOS)", hi: "ज़रूरत होने पर ही", mr: "गरज असेल तेव्हाच", slots: null, patterns: [/zaru?rat\s+(ho|pade)\s*(to|tab)?/i, /\b(sos|as\s+needed|prn)\b/i] },
+];
+
+/** Phrases that mention frequency but don't define a schedule — must be clarified by the doctor. */
+export const AMBIGUOUS_FREQUENCY = [/\b(do|2)[\s-]*(teen|3)\s*(baar|bar)/i, /kabhi[\s-]*kabhi/i, /jab\s+(bhi\s+)?(dard|bukhar|zarurat)/i, /\bbeech[\s-]*beech\b/i];
+
+export interface Timing { code: string; label: string; hi: string; mr: string; patterns: RegExp[] }
+
+export const TIMINGS: Timing[] = [
+  { code: "AF", label: "After food", hi: "खाने के बाद", mr: "जेवणानंतर", patterns: [/khane?\s+ke\s+(baad|bad)/i, /khana\s+kha\s*ke/i, /after\s+(food|meals?)/i] },
+  { code: "BF", label: "Before food", hi: "खाने से पहले", mr: "जेवणाआधी", patterns: [/khane?\s+(se|ke)\s+pehle/i, /before\s+(food|meals?)/i] },
+  { code: "ES", label: "Empty stomach", hi: "खाली पेट", mr: "उपाशीपोटी", patterns: [/khali\s+pet/i, /empty\s+stomach/i] },
+  { code: "WF", label: "With food", hi: "खाने के साथ", mr: "जेवणासोबत", patterns: [/khane?\s+ke\s+saath/i, /with\s+(food|meals?)/i] },
+];
+
+/** Phrases that mention food but don't resolve to one timing. */
+export const AMBIGUOUS_TIMING = [/khane?\s+ke\s+aas[\s-]*paas/i, /khane?\s+(se\s+)?pehle\s+ya\s+baad/i];
+
+export const frequencyByLabel = (label: string | null) => FREQUENCIES.find((f) => f.label === label) ?? null;
+export const timingByLabel = (label: string | null) => TIMINGS.find((t) => t.label === label) ?? null;
+
+export const DOSE_PRESETS = ["1 tablet", "½ tablet", "2 tablets", "1 capsule", "5 ml", "1 sachet"];
+
+const DOSE_PATTERNS: { re: RegExp; to: (m: RegExpExecArray) => string }[] = [
+  { re: /\baadhi\s+(goli|tablet)\b/i, to: () => "½ tablet" },
+  { re: new RegExp(`\\b${NUMBER_PATTERN}\\s+(goli|goliyan|tablets?|tab)\\b`, "i"), to: (m) => { const n = toNumber(m[1]); return n === 1 ? "1 tablet" : `${n} tablets`; } },
+  { re: new RegExp(`\\b${NUMBER_PATTERN}\\s+(capsules?|cap)\\b`, "i"), to: (m) => { const n = toNumber(m[1]); return n === 1 ? "1 capsule" : `${n} capsules`; } },
+  { re: /\b(\d+(?:\.\d+)?)\s*(ml|chammach)\b/i, to: (m) => `${m[1]} ${m[2].toLowerCase() === "ml" ? "ml" : "teaspoon"}` },
+  { re: /\b(ek|1)\s+(packet|sachet)\b/i, to: () => "1 sachet" },
+];
+
+/** Only returns a dose if a dose phrase was actually spoken. Never derived from strength. */
+export function detectDose(text: string): string | null {
+  for (const p of DOSE_PATTERNS) {
+    const m = p.re.exec(text);
+    if (m) return p.to(m);
+  }
+  return null;
+}

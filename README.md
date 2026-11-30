@@ -1,0 +1,182 @@
+# Parchi — *Bolkar likho. Samajhkar lo.*
+
+**Voice-first prescription documentation and patient instructions for busy Indian government OPDs.**
+A doctor speaks in Hindi, Marathi, English or a mix. Parchi turns the dictation into a structured prescription draft, flags everything missing or ambiguous, waits for the doctor to review and sign, then produces a printable prescription and a patient-language voice message.
+
+> **Parchi records the doctor's words. It does not diagnose or prescribe.**
+> Hackathon prototype using **synthetic data only** — not a medical device, not for clinical use. No real messages or calls are ever sent.
+
+**Live demo:** _<add Cloud Run URL here>_ · **Repository:** https://github.com/mehulaswar06/parchi-ai
+
+---
+
+## The problem
+
+A doctor at a PHC/CHC or district-hospital OPD may see 80–150 patients a day. Prescriptions are handwritten in seconds, often illegible, and patients — many of whom don't read English — leave unsure how many tablets to take, when, or for how long. Typing into an EMR costs time the doctor doesn't have.
+
+## The solution
+
+Parchi lets the doctor keep doing what is fastest — speaking — and adds the safety rails a busy OPD needs:
+
+1. **Dictate** in natural mixed-language speech (*"Paracetamol 650 din mein teen baar khane ke baad, paanch din…"*).
+2. **Structure** it into a strict prescription schema — without inventing anything that wasn't said.
+3. **Review**: missing doses, ambiguous frequencies, unknown medicine names and duplicate ingredients are **blockers**; nothing can be signed until the doctor resolves them.
+4. **Correct by voice**: *"Azithromycin teen din nahi, paanch din"* changes exactly one field, with a before/after preview.
+5. **Confirm & sign** (demo identity) → A5 PDF with a *SAMPLE* watermark, plus a Hindi/Marathi spoken instruction message for the patient.
+
+## Core features
+
+| Feature | Keyless demo | With optional keys |
+|---|---|---|
+| Dashboard, patients, follow-ups (synthetic data, no login) | ✅ | ✅ |
+| Dictation | Sample dictation, typing, browser speech recognition | **ElevenLabs Scribe v2 Medical** speech-to-text |
+| Draft structuring | Deterministic Hinglish rule-based parser | **Gemini** multilingual extraction (Devanagari, Marathi, English, mixed) |
+| Safety review | Missing-field blockers, ambiguity clarifications, catalog matching (no silent substitution), duplicate-ingredient alerts | same |
+| Corrections | Local correction parser | **Gemini** voice/text corrections with clarification prompts |
+| Doctor confirmation | Demo identity + content fingerprint; any edit invalidates it | same |
+| Printable prescription | A5 PDF with SAMPLE / NOT FOR CLINICAL USE watermark | same |
+| Patient audio | Browser speech synthesis (clearly labelled fallback) | **ElevenLabs eleven_v3** Hindi & Marathi MP3 voice message |
+| WhatsApp message | **Preview only — never sent** | **Preview only — never sent** |
+| Follow-up phone check-in | **Simulation only — no call placed** | **Simulation only — no call placed** |
+
+### Actual vs simulated delivery
+- **Real:** printable PDF download; real MP3 audio file you can play and download (with ElevenLabs configured).
+- **Simulated:** the WhatsApp screen is a local preview labelled *"WhatsApp preview — not sent."* The follow-up "call" is an on-screen simulation (press 1 / 2) labelled *"Simulation — no call placed."* Parchi has **no** WhatsApp, SMS or telephony integration.
+
+## End-to-end workflow
+
+```
+Dashboard ─► New Prescription
+   │  pick/enter synthetic patient · tick consent ("Patient ne recording ke liye haan kaha")
+   ▼
+Dictate (mic / sample / type) ──► editable transcript (original capture preserved)
+   ▼
+Generate draft  ── Gemini (if enabled) ─┐
+                └─ local parser ────────┴─► structured draft {diagnosis, medicines[], advice[], follow_up_days}
+   ▼
+Doctor review: red blockers · yellow warnings · inline edits · "Correct by voice or text"
+   ▼
+Doctor Confirm & Sign  (content fingerprint; any later edit invalidates confirmation + outputs)
+   ▼
+A5 PDF  ·  Patient audio (Hindi/Marathi)  ·  WhatsApp preview (not sent)  ·  Follow-up simulation
+```
+
+## Technology stack
+
+- **Next.js 16** (App Router) · **React 19** · **TypeScript** · **Tailwind CSS 4** · lucide-react
+- **Zod** for every AI/API contract · **jsPDF** for the A5 prescription
+- **ElevenLabs** Speech-to-Text (`scribe_v2_medical`, fallback `scribe_v2`) and Text-to-Speech (`eleven_v3`)
+- **Google Gemini** via `@google/genai` (`gemini-3.5-flash-lite`, fallback `gemini-3.1-flash-lite`)
+- Browser `localStorage` (records) and IndexedDB (generated audio) — no database
+- Docker (Next.js standalone, non-root) · GitHub Actions CI
+
+## Architecture
+
+```
+Browser (client components)                         Next.js server (route handlers)
+───────────────────────────                         ───────────────────────────────
+app/page.tsx         dashboard                      /api/health/voice   STT + TTS status (no secrets)
+app/new              patient + dictation            /api/health/ai      Gemini status (no secrets)
+app/rx/[id]          review ↔ confirmed outputs     /api/voice/transcribe  audio → ElevenLabs STT
+app/patients, app/followups                         /api/extract        transcript → Gemini → Zod
+lib/parser.ts        deterministic Hinglish parser  /api/correct        correction → Gemini → Zod
+lib/validate.ts      blockers / warnings / fingerprint  /api/voice/synthesize  confirmed draft → script → ElevenLabs TTS
+lib/ai/*             Gemini output post-processing  lib/rateLimit.ts    per-IP + daily caps, same-origin check
+lib/voice/*          recorder, audio cache          lib/ai/gemini.ts    model fallback chain, timeouts
+lib/pdf.ts, lib/script.ts, lib/spoken.ts
+```
+
+Key design rules: API keys live only on the server; AI output is always re-validated against the transcript and the current draft (untraceable medicines are discarded, unknown names are never swapped for a "close" catalog drug); the TTS endpoint never speaks arbitrary text — it rebuilds the script server-side from the confirmed draft and rejects content whose fingerprint doesn't match the doctor's confirmation.
+
+## Quick start — no API keys needed
+
+### Docker (recommended for judges)
+
+```bash
+git clone https://github.com/mehulaswar06/parchi-ai.git
+cd parchi-ai
+docker compose up --build
+```
+
+Open **http://localhost:3000**. No `.env` file, API key or login is required — the app starts in **keyless demo mode** (sample dictation, local parser, browser speech, PDF, browser-voice fallback).
+
+### Node.js
+
+```bash
+npm ci
+npm run dev                 # http://localhost:3000
+# or production:
+npm run build && npm start  # binds 0.0.0.0:$PORT (default 3000)
+```
+
+Requires Node.js ≥ 20.9.
+
+## Optional AI configuration
+
+Advanced features need your own credentials. Copy the template and fill in what you have:
+
+```bash
+cp .env.example .env.local      # for npm run dev / npm start
+# or, for Docker, export the variables in your shell before `docker compose up --build`
+```
+
+| Variable | Purpose | Default |
+|---|---|---|
+| `PARCHI_ENABLE_AI`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_FALLBACK_MODELS` | Gemini extraction & corrections | off · `gemini-3.5-flash-lite` · `gemini-3.1-flash-lite` |
+| `PARCHI_ENABLE_ELEVENLABS`, `ELEVENLABS_API_KEY`, `ELEVENLABS_STT_MODEL` | ElevenLabs speech-to-text | off · `scribe_v2_medical` |
+| `PARCHI_ENABLE_TTS`, `ELEVENLABS_TTS_MODEL`, `ELEVENLABS_TTS_VOICE_ID[_HI\|_MR]` | ElevenLabs patient audio | off · `eleven_v3` |
+| `PARCHI_LIMIT_*` | Public-demo rate limits | see `.env.example` |
+
+Each feature turns on only when its flag is `true` **and** its key is present. Check status at `/api/health/ai` and `/api/health/voice`.
+
+## Judge demo (≈ 3 minutes, keyless)
+
+1. **Dashboard** loads immediately — 3 synthetic patients, today's stats, worklist. Click **New Prescription**.
+2. Choose **Asha Kumari**, tick **"Patient ne recording ke liye haan kaha"** (the mic is disabled until consent).
+3. Click **Play sample dictation** (scripted text, labelled as such), then **Generate draft**.
+4. On the review screen note: **red blockers** for doses that were never dictated (Parchi never infers dose from strength), a yellow warning for Azithromycin's missing food timing, and the "unverified draft" banner.
+5. Click the **1 tablet** chip for both medicines.
+6. In **Correct by voice or text** click **Try sample correction** → preview *Azithromycin · Duration 3 days → 5 days* → **Apply change**. Only that cell changes, with a before/after highlight.
+7. Tick the review checkbox → **Doctor Confirm & Sign**.
+8. See the **A5 PDF** (download/print), the **Patient Audio Instructions** script in Hindi/Marathi, and **Preview WhatsApp message** (*not sent*).
+9. Go to **Follow-ups → Simulate Follow-up → press 2** → the patient moves to **Needs Attention** (no call placed).
+10. Optional: on the confirmed prescription click **Edit (needs reconfirmation)** — the confirmation, PDF and audio disappear until it is signed again.
+
+With keys configured, also try: dictating with the mic (ElevenLabs), a Devanagari transcript such as `बुखार है तीन दिन से पैरासिटामोल 650 दिन में तीन बार` (Gemini), a Devanagari correction `दिन में paracetamol 650 एक ही बार`, and **Generate Voice Message** after confirmation.
+
+## Testing
+
+```bash
+npm run test:parser     # parser, Devanagari, Gemini post-processing, correction resolver, spoken-script checks (offline)
+npx tsc --noEmit
+npm run build
+# live provider checks against a running server (need keys):
+npx tsx scripts/gemini-live.ts http://localhost:3000
+npx tsx scripts/correction-live.ts http://localhost:3000
+npx tsx scripts/tts-live.ts http://localhost:3000 /tmp
+```
+
+CI (`.github/workflows/ci.yml`) runs the tests, type check and build, then `docker compose up --build -d` on a Linux runner with no `.env`, and verifies the app and keyless health endpoints — no repository secrets required.
+
+## Public demo safety
+
+- Paid endpoints are rate-limited per IP per minute and capped per day (in-memory, per instance), refuse cross-site browser requests, and enforce strict sizes (transcripts ≤ 3,000 chars, corrections ≤ 500, audio ≤ 2 min / 8 MB).
+- Provider calls have timeouts and bounded retries (one model fallback chain; one compatibility retry).
+- Server logs record only status codes and model names — never transcripts, medication details, audio or keys.
+- Audio is never written to disk on the server; generated patient audio lives only in the browser.
+
+## Limitations
+
+- Prototype with **synthetic data only**; not validated for any clinical use; demo doctor identity is not a legal e-signature.
+- No dose, allergy, contraindication or interaction checking — by design, clinical judgement stays with the doctor.
+- Small demo drug catalog (11 entries) used only for name recognition and duplicate-ingredient alerts.
+- The keyless local parser understands romanised Hinglish; Devanagari dictation needs Gemini.
+- Advice is spoken exactly as confirmed; romanised Hinglish advice may be mispronounced by the Marathi voice.
+- Browser speech recognition and browser TTS depend on the device (many lack a Marathi voice — Parchi says so).
+- Data lives in the browser (`localStorage` / IndexedDB): no multi-user sync, auth, audit trail or backup.
+- Rate limits are per server instance, not global.
+- WhatsApp delivery and telephony are **not implemented** — previews and simulations only.
+
+## Safety & privacy notice
+
+Parchi is a documentation aid. It records what the doctor says, highlights what is missing or unclear, and requires explicit doctor confirmation before any output is produced. It never diagnoses, selects treatments or prescribes. Use only synthetic patient data. When cloud features are enabled, synthetic transcripts and audio are sent to Google (Gemini) and ElevenLabs for processing; patient names and phone numbers are not sent to Gemini.

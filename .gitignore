@@ -1,0 +1,42 @@
+# dependencies & build output
+node_modules/
+.next/
+out/
+build/
+dist/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# environment & secrets (keep only the public template)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+credentials*.json
+service-account*.json
+*-sa.json
+gcloud-*.json
+.npmrc
+
+# logs, temporary recordings & generated audio
+*.log
+logs/
+npm-debug.log*
+yarn-error.log*
+*.mp3
+*.m4a
+*.wav
+*.webm
+*.aiff
+recordings/
+tmp/
+
+# local tooling
+.DS_Store
+.vscode/
+.idea/
+.claude/
+.vercel/

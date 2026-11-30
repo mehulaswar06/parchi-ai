@@ -1,0 +1,26 @@
+# Parchi — `docker compose up --build`, then open http://localhost:3000
+# Starts in KEYLESS DEMO MODE. No .env file is required; every variable below is optional.
+# To enable paid AI features, export the variables in your shell (or create .env next to this file).
+services:
+  parchi:
+    build: .
+    image: parchi:local
+    ports:
+      - "3000:3000"
+    environment:
+      PORT: "3000"
+      # Gemini prescription extraction & corrections (optional)
+      PARCHI_ENABLE_AI: ${PARCHI_ENABLE_AI:-false}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      GEMINI_FALLBACK_MODELS: ${GEMINI_FALLBACK_MODELS:-gemini-3.1-flash-lite}
+      # ElevenLabs speech-to-text & text-to-speech (optional)
+      ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY:-}
+      PARCHI_ENABLE_ELEVENLABS: ${PARCHI_ENABLE_ELEVENLABS:-false}
+      ELEVENLABS_STT_MODEL: ${ELEVENLABS_STT_MODEL:-scribe_v2_medical}
+      PARCHI_ENABLE_TTS: ${PARCHI_ENABLE_TTS:-false}
+      ELEVENLABS_TTS_MODEL: ${ELEVENLABS_TTS_MODEL:-eleven_v3}
+      ELEVENLABS_TTS_VOICE_ID: ${ELEVENLABS_TTS_VOICE_ID:-}
+      ELEVENLABS_TTS_VOICE_ID_HI: ${ELEVENLABS_TTS_VOICE_ID_HI:-}
+      ELEVENLABS_TTS_VOICE_ID_MR: ${ELEVENLABS_TTS_VOICE_ID_MR:-}
+    restart: unless-stopped

@@ -1,0 +1,96 @@
+import type { Medicine } from "./schema";
+
+export type Language = "hi" | "mr";
+export type Sex = "F" | "M" | "Other";
+
+export interface Patient {
+  id: string;
+  name: string;
+  age: number | null;
+  sex: Sex;
+  language: Language;
+  phone: string;
+  consent: boolean;
+  seeded?: boolean;
+  createdAt: string;
+}
+
+export interface Clarification {
+  field: "name" | "strength" | "dose" | "frequency" | "timing" | "duration_days";
+  literal: string; // exactly what the doctor said
+  reason: string;
+}
+
+/** A medicine line in the working draft: schema fields + review metadata (never printed). */
+export interface DraftMedicine extends Medicine {
+  id: string;
+  catalogId: string | null;
+  nameVerified: boolean; // doctor explicitly accepted an unrecognised name as spoken
+  spoken: string; // literal source segment
+  clarify: Clarification[];
+  notes: string[];
+}
+
+export interface DraftState {
+  diagnosis: string | null;
+  medicines: DraftMedicine[];
+  advice: string[];
+  follow_up_days: number | null;
+}
+
+export interface ChangeRecord {
+  id: string;
+  at: string;
+  medId: string | null;
+  field: string;
+  before: string;
+  after: string;
+  via: "voice/text correction" | "inline edit";
+  seen: boolean; // false until the doctor (re)confirms; drives the before/after highlight
+}
+
+export interface Confirmation {
+  doctorName: string;
+  doctorLabel: string;
+  at: string;
+  fingerprint: string;
+}
+
+export type RxStatus = "draft" | "confirmed";
+export type FollowUpStatus = "none" | "better" | "attention" | "resolved";
+
+export interface Prescription {
+  id: string;
+  patientId: string;
+  createdAt: string;
+  updatedAt: string;
+  status: RxStatus;
+  /** "microphone" = browser SpeechRecognition; "elevenlabs" = recorded audio transcribed server-side. */
+  source: "sample" | "microphone" | "elevenlabs" | "typed";
+  stt?: { provider: "elevenlabs"; model: string; languageCode: string | null; fallbackUsed: boolean };
+  extraction?: { provider: "gemini"; model: string; latencyMs: number; languages: string[] };
+  parser: "deterministic" | "ai";
+  transcriptRaw: string;
+  transcriptEdited: string;
+  draft: DraftState;
+  unplaced: string[]; // dictated sentences the parser could not place
+  parserNotes: string[];
+  acknowledged: string[];
+  changes: ChangeRecord[];
+  confirmation: Confirmation | null;
+  followUp: { status: FollowUpStatus; at: string | null };
+  reconfirmRequired?: boolean;
+  seeded?: boolean;
+}
+
+export const DEMO_DOCTOR = {
+  name: "Dr. Demo Sharma (Synthetic)",
+  label: "Demo doctor identity · Reg. No. DEMO-0000 · not a real registration",
+  clinic: "Demo Primary Health Centre",
+  clinicLine: "Synthetic OPD · Parchi prototype",
+};
+
+export const SAMPLE_TRANSCRIPT =
+  "Bukhar teen din se, throat infection. Paracetamol 650 din mein teen baar khane ke baad, paanch din. Azithromycin 500 ek baar roz, teen din. Garam paani se gargle. Paanch din baad dikhana.";
+
+export const SAMPLE_CORRECTION = "Azithromycin teen din nahi, paanch din";

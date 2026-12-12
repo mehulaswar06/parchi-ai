@@ -1,4 +1,8 @@
-import { catalogById, duplicateIngredients, suggest } from "./catalog";
+import { duplicateIngredients } from "./catalog";
+import { viewMatch } from "./medicines/draftMatch";
+import { resolveForm } from "./medicines/form";
+import { calculateQuantity, parseSchedule } from "./medicines/quantity";
+import { ingredientById, medicineById } from "./medicines/registry";
 import { DraftSchema } from "./schema";
 import { toSchemaDraft } from "./parser";
 import type { DraftState, Prescription } from "./types";
@@ -16,7 +20,7 @@ export interface Issue {
 const FIELD_LABEL: Record<string, string> = {
   name: "Medicine name",
   strength: "Strength",
-  dose: "Prescribed dose",
+  dose: "Units per dose",
   frequency: "Frequency",
   duration_days: "Duration",
   timing: "Food timing",
@@ -36,17 +40,34 @@ export function validateDraft(rx: Pick<Prescription, "draft" | "unplaced" | "ack
     const label = m.name || `Medicine ${i + 1}`;
     if (!m.name?.trim()) {
       issues.push({ key: `${m.id}-name`, level: "blocker", medId: m.id, field: "name", message: `Line ${i + 1}: medicine name is missing.` });
-    } else if (!m.catalogId && !m.nameVerified) {
-      const s = suggest(m.name).map((x) => x.term);
-      issues.push({
-        key: `${m.id}-unrecognised`, level: "blocker", medId: m.id, field: "name",
-        message: `"${m.name}" is not in the demo catalog.${s.length ? ` Did you mean ${s.join(" / ")}? (suggestion only)` : ""} Pick a suggestion or verify the name as spoken.`,
-      });
+    } else {
+      // Identity must be resolved by the doctor: confirm a catalogue match, choose a candidate, or verify as spoken.
+      const v = viewMatch(m);
+      if (!v.resolved) {
+        if (v.effective) {
+          const proposed = m.dosageFormSource === "verified_catalogue_inference" && m.dosageForm ? ` and its documented form: ${m.dosageForm}` : "";
+          issues.push({ key: `${m.id}-match-confirm`, level: "blocker", medId: m.id, field: "name", message: `${label}: confirm the catalogue match — ${v.effective.display} (${v.effective.ingredients}${v.effective.strength ? `, ${v.effective.strength}` : ""})${proposed} — or reject it.` });
+        } else {
+          const why = v.decision === "rejected" ? `You rejected the catalogue match for "${m.name}".`
+            : v.result.status === "unknown" ? `"${m.name}" is not in the Parchi catalogue.`
+            : v.result.status === "ambiguous" ? `"${m.name}" matches more than one product.`
+            : `"${m.name}" is not an exact catalogue name.`;
+          const s = v.result.candidates.map((c) => c.display);
+          issues.push({ key: `${m.id}-unrecognised`, level: "blocker", medId: m.id, field: "name", message: `${why}${s.length ? ` Candidates: ${s.join(" / ")} (suggestions only).` : ""} Choose a candidate, correct the name, or verify the name as spoken.` });
+        }
+      }
+      const st = v.effective ? viewMatch({ ...m, match: undefined, nameVerified: false }).result.strength : null;
+      if (v.effective && st?.status === "conflict") issues.push({ key: `${m.id}-strength-conflict`, level: "blocker", medId: m.id, field: "strength", message: `${label}: ${st.message}` });
+      else if (v.effective && st?.status === "not_in_catalogue" && !acked.has(`${m.id}-strength-unverified`))
+        issues.push({ key: `${m.id}-strength-unverified`, level: "warning", medId: m.id, field: "strength", message: `${label}: ${st.message}`, ackable: true });
     }
     for (const c of m.clarify) {
       issues.push({ key: `${m.id}-clarify-${c.field}`, level: "blocker", medId: m.id, field: c.field, message: `${label}: ${c.reason} — doctor said "${c.literal}". Choose the intended ${FIELD_LABEL[c.field].toLowerCase()}.` });
     }
+    // In an explicit slot pattern (1-0-2) the per-slot quantities ARE the dose; only the unit must be known.
+    const slotDose = parseSchedule(m.frequency).kind === "slots" && (m.dosageForm === "tablet" || m.dosageForm === "capsule");
     for (const f of ["strength", "dose", "frequency", "duration_days"] as const) {
+      if (f === "dose" && slotDose) continue;
       if (m[f] === null || m[f] === "" ) {
         if (m.clarify.some((c) => c.field === f)) continue;
         issues.push({ key: `${m.id}-${f}`, level: "blocker", medId: m.id, field: f, message: `${label}: ${FIELD_LABEL[f].toLowerCase()} was not dictated. Enter it manually.` });
@@ -56,6 +77,15 @@ export function validateDraft(rx: Pick<Prescription, "draft" | "unplaced" | "ack
       const key = `${m.id}-timing`;
       if (!acked.has(key)) issues.push({ key, level: "warning", medId: m.id, field: "timing", message: `${label}: food timing was not dictated.`, ackable: true });
     }
+    // Dosage form: asked ONCE, only when neither speech, the doctor, nor the exact verified product establishes it.
+    const form = resolveForm(m, viewMatch(m).effective);
+    if (form.conflict) issues.push({ key: `${m.id}-form-conflict`, level: "blocker", medId: m.id, field: "dosageForm", message: `${label}: ${form.conflict}` });
+    else if (!m.dosageForm) issues.push({ key: `${m.id}-form`, level: "blocker", medId: m.id, field: "dosageForm", message: `${label}: dosage form — tablet, syrup or another form?` });
+    const q = calculateQuantity(m);
+    if (q.status === "calculated" && q.splitReview && !acked.has(`${m.id}-split`))
+      issues.push({ key: `${m.id}-split`, level: "warning", medId: m.id, field: "dose", message: `${label}: ${q.expression}. ${q.notes.join(" ")}`, ackable: true });
+    if (q.status === "not_calculated" && q.reason === "conflict")
+      issues.push({ key: `${m.id}-qty-conflict`, level: "blocker", medId: m.id, field: "dose", message: `${label}: ${q.message}` });
     m.notes.forEach((n, j) => issues.push({ key: `${m.id}-note-${j}`, level: "warning", medId: m.id, message: `${label}: ${n}` }));
   });
 
@@ -87,4 +117,4 @@ export function fingerprint(d: DraftState): string {
   return (h >>> 0).toString(16).padStart(8, "0");
 }
 
-export const ingredientLabel = (catalogId: string | null) => catalogById(catalogId)?.ingredients.join(" + ") ?? null;
+export const ingredientLabel = (catalogId: string | null) => medicineById(catalogId)?.ingredientIds.map((i) => ingredientById(i)?.name ?? i).join(" + ") ?? null;

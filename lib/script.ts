@@ -1,6 +1,16 @@
 import { numberToWords, ordinalMedicine, spokenDose, spokenMedicineName, spokenStrength } from "./spoken";
 import type { DraftState, Language, Patient } from "./types";
+import { parseSchedule, fmtFrac } from "./medicines/quantity";
 import { frequencyByLabel, timingByLabel } from "./vocab";
+
+/** Explicit slot pattern (1-0-1) in the patient's language, quantities unchanged. */
+const SLOT_WORDS = { hi: { 3: ["सुबह", "दोपहर", "रात"], 4: ["सुबह", "दोपहर", "शाम", "रात"] }, mr: { 3: ["सकाळी", "दुपारी", "रात्री"], 4: ["सकाळी", "दुपारी", "संध्याकाळी", "रात्री"] } } as const;
+function localSlots(label: string | null, lang: Language): string | null {
+  const s = parseSchedule(label);
+  if (s.kind !== "slots") return null;
+  const names = SLOT_WORDS[lang][s.slots.length as 3 | 4];
+  return s.slots.map((q, i) => `${names[i]} ${fmtFrac(q)}`).join(", ");
+}
 
 /**
  * Builds the patient-language instruction script ONLY from doctor-confirmed fields.
@@ -52,7 +62,7 @@ export function buildPatientScript(d: DraftState, patient: Pick<Patient, "name">
     const parts = [
       spoken ? `${ordinalMedicine(i, lang)}: ${name}${strength ? ` ${strength}` : ""}` : `${i + 1}. ${name}${strength ? ` ${strength}` : ""}`,
       m.dose ? (spoken ? spokenDose(m.dose, lang) : localDose(m.dose, lang)) : null,
-      freq ? freq[lang] : m.frequency,
+      freq ? freq[lang] : localSlots(m.frequency, lang) ?? m.frequency,
       timing ? timing[lang] : m.timing,
       m.duration_days ? t.days(m.duration_days, spoken) : null,
     ].filter(Boolean);

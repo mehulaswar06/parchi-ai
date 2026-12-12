@@ -4,8 +4,10 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft, BellRing, FileQuestion, PencilLine, ShieldCheck, Trash2 } from "lucide-react";
 import { ConfirmedOutputs } from "@/components/ConfirmedOutputs";
+import { ReminderSchedule } from "@/components/ReminderSchedule";
 import { ReviewEditor, TimingChart } from "@/components/ReviewEditor";
 import { Badge, Button, Card, Empty, LinkButton, Loading, fmtDateTime } from "@/components/ui";
+import { calculateQuantity } from "@/lib/medicines/quantity";
 import { ingredientLabel } from "@/lib/validate";
 import { actions, isConfirmed, useDB } from "@/lib/store";
 
@@ -56,13 +58,14 @@ export default function PrescriptionPage() {
             <div className="space-y-4 p-5 sm:p-6">
               <p><span className="text-xs font-semibold uppercase tracking-wide text-muted">Diagnosis / complaint</span><br /><span className="font-medium">{rx.draft.diagnosis ?? "Not recorded"}</span></p>
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[560px] text-sm">
-                  <thead><tr className="text-left text-xs uppercase tracking-wide text-muted">{["Medicine", "Strength", "Dose", "Frequency", "Food timing", "Duration"].map((h) => <th key={h} className="border-b border-line pb-2 pr-3 font-semibold">{h}</th>)}</tr></thead>
+                <table className="w-full min-w-[680px] text-sm">
+                  <thead><tr className="text-left text-xs uppercase tracking-wide text-muted">{["Medicine", "Strength", "Units per dose", "Frequency", "Food timing", "Duration", "Total"].map((h) => <th key={h} className="border-b border-line pb-2 pr-3 font-semibold">{h}</th>)}</tr></thead>
                   <tbody>
                     {rx.draft.medicines.map((m) => (
                       <tr key={m.id} className="border-b border-line">
                         <td className="py-2.5 pr-3"><span className="font-semibold text-teal-950">{m.name}</span>{ingredientLabel(m.catalogId) && <span className="block text-xs text-muted">{ingredientLabel(m.catalogId)}</span>}</td>
-                        <td className="pr-3">{m.strength}</td><td className="pr-3">{m.dose}</td><td className="pr-3">{m.frequency}</td><td className="pr-3">{m.timing ?? "Not specified"}</td><td>{m.duration_days} days</td>
+                        <td className="pr-3">{m.strength}</td><td className="pr-3">{m.dose}</td><td className="pr-3">{m.frequency}</td><td className="pr-3">{m.timing ?? "Not specified"}</td><td className="pr-3">{m.duration_days} days</td>
+                        <td>{(() => { const q = calculateQuantity(m); return q.status === "calculated" ? <span title={q.expression}><span className="font-semibold">{q.totalLabel}</span><span className="block font-mono text-[10px] text-muted">{q.expression}</span></span> : <span className="text-xs text-muted">Not calculated</span>; })()}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -76,6 +79,7 @@ export default function PrescriptionPage() {
               <p className="text-[11px] text-muted">{rx.confirmation!.doctorLabel} · fingerprint {rx.confirmation!.fingerprint} · demo confirmation, not a legally valid electronic signature.</p>
             </div>
           </Card>
+          <ReminderSchedule rx={rx} patient={patient} />
           <ConfirmedOutputs rx={rx} patient={patient} />
         </>
       )}

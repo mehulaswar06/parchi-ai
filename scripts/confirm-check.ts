@@ -1,12 +1,16 @@
 import assert from "node:assert/strict";
 import { ACCESS_CODE_TTL_MS, accessCodeSecret, generateAccessCode, hashAccessCode, prepareConfirmation } from "../lib/confirm";
 import { parseTranscript } from "../lib/parser";
+import { confirmCandidate, viewMatch } from "../lib/medicines/draftMatch";
+import { applyForm } from "../lib/medicines/form";
 import { fingerprint } from "../lib/validate";
 import { SAMPLE_TRANSCRIPT } from "../lib/types";
 
 const r = parseTranscript(SAMPLE_TRANSCRIPT);
 const draft = structuredClone(r.draft);
 draft.medicines.forEach((m) => { m.dose = m.dose ?? "1 tablet"; m.timing = m.timing ?? "After food"; });
+// Round 3: the doctor confirms each catalogue match and the dose establishes the form (as in the review UI).
+draft.medicines = draft.medicines.map((m) => applyForm(confirmCandidate(m, viewMatch(m).effective!.key), viewMatch(m).effective));
 const mk = (d = draft, ack: string[] = r.unplaced.map((_, i) => `unplaced-${i}`)) => ({
   prescription: { id: "rx-1", source: "sample", parser: "deterministic", transcriptRaw: "a", transcriptEdited: "a", unplaced: r.unplaced, parserNotes: [], acknowledged: ack, draft: d },
   patient: { id: "p-1", name: "Test Patient", age: 30, sex: "F", language: "hi", phone: "", consent: true },

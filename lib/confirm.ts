@@ -3,6 +3,7 @@ import { z } from "zod";
 import { DraftSchema, MedicineSchema } from "./schema";
 import { buildPatientScript, scriptToSpeech, type ScriptLine } from "./script";
 import { toSchemaDraft } from "./parser";
+import { DraftMedicineSchema as CanonicalDraftMedicineSchema } from "./data/models";
 import { blockers, fingerprint, validateDraft } from "./validate";
 import type { DraftState, Language } from "./types";
 
@@ -11,6 +12,7 @@ import type { DraftState, Language } from "./types";
 export const ACCESS_CODE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 const Id = z.string().min(1).max(64);
+const RoundThreeMedicineFields = CanonicalDraftMedicineSchema.pick({ dosageForm: true, dosageFormSource: true, route: true, match: true });
 const ClarifySchema = z.object({
   field: z.enum(["name", "strength", "dose", "frequency", "timing", "duration_days"]),
   literal: z.string().max(500),
@@ -23,6 +25,9 @@ const DraftMedicineSchema = MedicineSchema.extend({
   spoken: z.string().max(1000),
   clarify: z.array(ClarifySchema).max(20),
   notes: z.array(z.string().max(1000)).max(50),
+  // Round 3 review state (catalogue match decision, dosage form + provenance, dictated route). Without these, zod
+  // strips them and the server re-validation sees an unconfirmed match / unresolved form and refuses every confirmation.
+  ...RoundThreeMedicineFields.shape,
 });
 const DraftStateSchema = DraftSchema.extend({ medicines: z.array(DraftMedicineSchema).max(30) });
 

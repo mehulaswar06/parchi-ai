@@ -135,6 +135,32 @@ cp .env.example .env.local      # for npm run dev / npm start
 
 Each feature turns on only when its flag is `true` **and** its key is present. Check status at `/api/health/ai` and `/api/health/voice`.
 
+## Data modes & persistence (Round 3 foundation)
+
+Parchi always shows where data lives, in a bar under the header:
+
+| Mode | When | Where records live | Shared across devices? |
+|---|---|---|---|
+| **Browser-only** (default, keyless) | `PARCHI_DATA_MODE` unset | this browser's `localStorage` | **No** |
+| **Cloud demo** | `PARCHI_DATA_MODE=firestore` + settings below, and the visitor enters the demo access code | Firestore (Native, server-side SDK) — the single canonical copy; the browser keeps only an in-memory cache | Yes, for every signed-in session |
+
+On a cloud-enabled server a visitor without the code can still choose **Continue with browser-only data** — it is labelled as such.
+
+| Variable | Purpose |
+|---|---|
+| `PARCHI_DATA_MODE` | `firestore` to enable cloud mode (anything else = browser-only) |
+| `PARCHI_FIRESTORE_PROJECT_ID` | Google Cloud project (falls back to `GOOGLE_CLOUD_PROJECT`) |
+| `PARCHI_FIRESTORE_DATABASE` | database id, default `(default)` |
+| `PARCHI_DATA_ENV` | isolated namespace, must start with `demo-` or `test-` (default `demo-synthetic`) |
+| `PARCHI_DEMO_ACCESS_CODE` | ≥ 8 chars; exchanged for a 12 h httpOnly, SameSite=Strict, HMAC-signed session cookie |
+| `PARCHI_SESSION_SECRET` | ≥ 32 chars; signs the session cookie |
+
+Credentials are **Application Default Credentials** only: the Cloud Run service account in production (`roles/datastore.user`), `gcloud auth application-default login` locally. No service-account JSON is used, and no Firestore credentials ever reach the browser (all access goes through `/api/data/*`). If any setting is missing the server reports `misconfigured` at `/api/data/status` and stays in browser-only mode.
+
+**Records** (all under `parchiEnvironments/{env}/`): `patients`, `prescriptions` (working draft), `prescriptionRevisions` (`{rxId}_r{n}`, immutable approved snapshots), and the contracts `doseEvents`, `patientResponses`, `followUpAlerts` (no reminder scheduling yet).
+
+**Approval** (`lib/data/approval.ts`, identical in both modes): the server re-validates the *stored* draft, requires the fingerprint the doctor reviewed (`409` if it changed), refuses unresolved blockers (`422`), and is idempotent on an idempotency key and on unchanged content. It then records revision *n* with a medicine-level snapshot. Editing or reopening a confirmed prescription marks the active revision `superseded` (its snapshot is never mutated), invalidates outputs derived from it (patient audio, future dose events), and requires a new confirmation, which becomes revision *n+1*. Generated patient audio is associated with its exact revision (metadata only; audio stays on the device).
+
 ## Judge demo (≈ 3 minutes, keyless)
 
 1. Open the **landing page** and scroll the six-step journey (≈30 s), then click **Experience Parchi** → the **dashboard** opens (3 synthetic patients, stats, worklist). Click **New Prescription**.
@@ -154,12 +180,17 @@ With keys configured, also try: dictating with the mic (ElevenLabs), a Devanagar
 
 ```bash
 npm run test:parser     # parser, Devanagari, Gemini post-processing, correction resolver, spoken-script checks (offline)
+npm run test:data       # repository contract + approval/revision rules (in-memory, offline)
 npx tsc --noEmit
 npm run build
 # live provider checks against a running server (need keys):
 npx tsx scripts/gemini-live.ts http://localhost:3000
 npx tsx scripts/correction-live.ts http://localhost:3000
 npx tsx scripts/tts-live.ts http://localhost:3000 /tmp
+# persistence against real Firestore (gcloud ADC; throwaway test-*/demo-*-check namespaces, deleted afterwards):
+PARCHI_TEST_FIRESTORE=1 PARCHI_FIRESTORE_PROJECT_ID=<project> npm run test:data
+npm run build && scripts/data-http-check.sh local
+npm run build && PARCHI_FIRESTORE_PROJECT_ID=<project> scripts/data-http-check.sh firestore
 ```
 
 CI (`.github/workflows/ci.yml`) runs the tests, type check and build, then `docker compose up --build -d` on a Linux runner with no `.env`, and verifies the app and keyless health endpoints — no repository secrets required.
@@ -179,7 +210,8 @@ CI (`.github/workflows/ci.yml`) runs the tests, type check and build, then `dock
 - The keyless local parser understands romanised Hinglish; Devanagari dictation needs Gemini.
 - Advice is spoken exactly as confirmed; romanised Hinglish advice may be mispronounced by the Marathi voice.
 - Browser speech recognition and browser TTS depend on the device (many lack a Marathi voice — Parchi says so).
-- Data lives in the browser (`localStorage` / IndexedDB): no multi-user sync, auth, audit trail or backup.
+- Browser-only mode keeps data in `localStorage` / IndexedDB (no sync). Cloud mode uses one shared access code for a synthetic demo environment — not per-user accounts or roles; concurrent editing of the same draft is last-write-wins (confirmation itself is protected by the reviewed fingerprint).
+- Generated patient audio stays on the device that created it; only its metadata is linked to the approved revision.
 - Rate limits are per server instance, not global.
 - WhatsApp delivery and telephony are **not implemented** — previews and simulations only.
 

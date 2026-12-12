@@ -3,10 +3,10 @@
 import type { Language, Patient, Sex } from "@/lib/types";
 import { Label } from "./ui";
 
-export type PatientDraft = { id?: string; name: string; age: string; sex: Sex; language: Language; phone: string };
+export type PatientDraft = { id?: string; name: string; age: string; sex: Sex; language: Language; phone: string; communicationConsent: boolean };
 
-export const emptyPatient = (): PatientDraft => ({ name: "", age: "", sex: "F", language: "hi", phone: "" });
-export const toPatientDraft = (p: Patient): PatientDraft => ({ id: p.id, name: p.name, age: p.age?.toString() ?? "", sex: p.sex, language: p.language, phone: p.phone });
+export const emptyPatient = (): PatientDraft => ({ name: "", age: "", sex: "F", language: "hi", phone: "", communicationConsent: false });
+export const toPatientDraft = (p: Patient): PatientDraft => ({ id: p.id, name: p.name, age: p.age?.toString() ?? "", sex: p.sex, language: p.language, phone: p.phone, communicationConsent: !!p.communicationConsent });
 
 export function patientErrors(p: PatientDraft): Partial<Record<keyof PatientDraft, string>> {
   const e: Partial<Record<keyof PatientDraft, string>> = {};
@@ -56,6 +56,10 @@ export function PatientForm({ value, onChange, showErrors }: { value: PatientDra
         <Label hint="optional · synthetic only">Phone</Label>
         <input className={`field ${errors.phone ? "field-missing" : ""}`} inputMode="tel" value={value.phone} onChange={(e) => set("phone", e.target.value)} placeholder="+91 90000 00000" />
         {errors.phone && <span className="mt-1 block text-xs text-red-600">{errors.phone}</span>}
+      </label>
+      <label className="col-span-2 flex cursor-pointer items-start gap-2 text-sm">
+        <input type="checkbox" className="mt-0.5 h-4 w-4 accent-emerald-600" checked={value.communicationConsent} onChange={(e) => set("communicationConsent", e.target.checked)} />
+        <span><span className="font-medium text-teal-950">Patient agrees to follow-up messages</span> <span className="text-muted">— recorded for later reminders; nothing is sent by this prototype.</span></span>
       </label>
     </div>
   );

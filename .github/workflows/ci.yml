@@ -22,6 +22,8 @@ jobs:
       - run: npm ci
       - name: Parser & safety tests
         run: npm run test:parser
+      - name: Data repository & approval contract tests (in-memory)
+        run: npm run test:data
       - name: TypeScript
         run: npx tsc --noEmit
       - name: Production build (no API keys)
@@ -64,6 +66,10 @@ jobs:
           ai=$(curl -fsS http://localhost:3000/api/health/ai); echo "$ai"
           echo "$ai" | grep -q '"enabled":false'
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -d '{"transcript":"x"}' http://localhost:3000/api/extract)" = "503"
+          data=$(curl -fsS http://localhost:3000/api/data/status); echo "$data"
+          echo "$data" | grep -q '"mode":"local"'
+          echo "$data" | grep -q '"persistent":false'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/api/data/snapshot)" = "404"
           docker compose ps
       - name: Container logs on failure
         if: failure()

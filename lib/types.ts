@@ -10,9 +10,13 @@ export interface Patient {
   sex: Sex;
   language: Language;
   phone: string;
+  /** Recording consent from the latest encounter (spec: recordingConsent). */
   consent: boolean;
+  /** Consent to receive follow-up communication (spec: communicationConsent). Nothing is sent in this prototype. */
+  communicationConsent?: boolean;
   seeded?: boolean;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface Clarification {
@@ -54,6 +58,8 @@ export interface Confirmation {
   doctorLabel: string;
   at: string;
   fingerprint: string;
+  /** Approved revision number (immutable snapshot in PrescriptionRevision). Absent on pre-Round-3 data. */
+  revision?: number;
 }
 
 export type RxStatus = "draft" | "confirmed";
@@ -80,6 +86,10 @@ export interface Prescription {
   confirmation: Confirmation | null;
   followUp: { status: FollowUpStatus; at: string | null };
   reconfirmRequired?: boolean;
+  /** Highest approved revision number (0 / absent = never confirmed). */
+  revision?: number;
+  /** Soft-deleted ("Discard"). Approved revisions are retained. */
+  discardedAt?: string;
   seeded?: boolean;
 }
 

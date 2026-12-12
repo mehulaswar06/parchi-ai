@@ -1,0 +1,316 @@
+import { z } from "zod";
+import { catalogById } from "../catalog";
+import type { DraftMedicine, Language, Patient, Prescription } from "../types";
+
+/**
+ * Persistent domain models (Round 3 data foundation).
+ *
+ * The working objects the UI already edits stay as they are (`Patient`, `Prescription` + `DraftState` in lib/types.ts).
+ * This module adds what persistence needs on top of them:
+ *  - immutable, doctor-approved revision snapshots (`PrescriptionRevision`, `PrescriptionMedicine`)
+ *  - contracts for later steps (`DoseEvent`, `PatientResponse`, `FollowUpAlert`) — defined, not scheduled yet
+ *  - zod schemas used for server-side input validation.
+ *
+ * Field-name mapping to the Round 3 spec (kept to avoid churning working UI code):
+ *   Patient.sex      -> gender
+ *   Patient.language -> preferredLanguage
+ *   Patient.consent  -> recordingConsent (latest encounter)
+ */
+
+export const SYNTHETIC_ENVIRONMENT = "demo-synthetic";
+
+/** Stable, collision-resistant ids (crypto UUID where available). */
+export function newId(prefix: string): string {
+  const c = (globalThis as { crypto?: Crypto }).crypto;
+  const raw = c?.randomUUID ? c.randomUUID().replace(/-/g, "").slice(0, 20) : Array.from({ length: 20 }, () => Math.floor(Math.random() * 36).toString(36)).join("");
+  return `${prefix}-${raw}`;
+}
+
+export const revisionDocId = (prescriptionId: string, revision: number) => `${prescriptionId}_r${revision}`;
+
+// ---------------------------------------------------------------- approved revision snapshot
+
+export type PrescriptionStatus = "draft" | "confirmed" | "superseded";
+export type MedicineVerificationStatus = "catalog_match" | "doctor_verified_as_spoken" | "unverified";
+
+/** One medicine line exactly as the doctor approved it. Medically meaningful fields are kept separate. */
+export interface PrescriptionMedicine {
+  id: string;
+  /** Name as dictated / entered on the draft line. */
+  spokenName: string;
+  /** Set only when the name matched the demo catalog or the doctor explicitly verified it as spoken. */
+  verifiedName: string | null;
+  ingredient: string | null;
+  strength: string | null;
+  /** Only from a catalog match (never inferred from speech). */
+  dosageForm: string | null;
+  doseQuantity: string | null;
+  frequency: string | null;
+  foodTiming: string | null;
+  /** Not dictated or inferred in this prototype — null until a later step confirms it. */
+  route: string | null;
+  durationDays: number | null;
+  /** Literal transcript segment for this line. */
+  sourceTranscript: string;
+  verificationStatus: MedicineVerificationStatus;
+}
+
+/**
+ * Immutable snapshot of what the doctor approved. Exactly one document per (prescription, revision).
+ * Only `status`, `supersededAt`, `supersededReason` and `patientAudio` change after creation.
+ */
+export interface PrescriptionRevision {
+  id: string; // `${prescriptionId}_r${revision}`
+  prescriptionId: string;
+  patientId: string;
+  revision: number; // 1, 2, 3 …
+  status: Exclude<PrescriptionStatus, "draft">;
+  fingerprint: string; // content fingerprint of the approved draft (lib/validate.fingerprint)
+  /** The doctor-approved "Diagnosis / complaint" field, verbatim. */
+  diagnosisOrComplaintText: string | null;
+  /** Split out ONLY when explicitly labelled ("Complaint: …; Diagnosis: …"). Never inferred from free text. */
+  complaints: string | null;
+  diagnosis: string | null;
+  medicines: PrescriptionMedicine[];
+  instructions: string[]; // per-medicine instruction lines derived from the approved fields
+  advice: string[];
+  followUp: { afterDays: number | null };
+  confirmedBy: { doctorName: string; doctorLabel: string };
+  confirmedAt: string;
+  createdAt: string;
+  updatedAt: string;
+  supersededAt: string | null;
+  supersededReason: "reopened_for_edit" | "edited_after_confirmation" | null;
+  /** Patient instruction audio generated for THIS revision (metadata only — audio bytes stay on the device). */
+  patientAudio: Partial<Record<Language, PatientAudioRef>>;
+  idempotencyKey: string | null;
+  synthetic: true;
+}
+
+export interface PatientAudioRef {
+  language: Language;
+  provider: "elevenlabs";
+  model: string;
+  voiceId: string;
+  chars: number;
+  createdAt: string;
+  storage: "device-only";
+}
+
+// ---------------------------------------------------------------- later-step contracts (no scheduling yet)
+
+export type DoseEventStatus = "scheduled" | "taken" | "not_taken" | "need_help" | "missed" | "superseded";
+export interface DoseEvent {
+  id: string;
+  patientId: string;
+  prescriptionId: string;
+  prescriptionRevision: number;
+  medicineId: string;
+  scheduledAt: string;
+  status: DoseEventStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type PatientResponseValue = "taken" | "not_taken" | "need_help";
+export type ResponseChannel = "simulated" | "web" | "whatsapp" | "ivr" | "sms";
+export interface PatientResponse {
+  id: string;
+  doseEventId: string | null; // null for a general follow-up check-in not tied to one dose
+  patientId: string;
+  prescriptionId: string | null;
+  response: PatientResponseValue;
+  responseChannel: ResponseChannel;
+  respondedAt: string;
+  synthetic: true;
+}
+
+export type FollowUpAlertReason = "need_help" | "missed_doses" | "patient_reported_attention";
+export type FollowUpAlertStatus = "open" | "acknowledged" | "resolved";
+export interface FollowUpAlert {
+  id: string;
+  patientId: string;
+  prescriptionId: string;
+  reason: FollowUpAlertReason;
+  status: FollowUpAlertStatus;
+  createdAt: string;
+  resolvedAt: string | null;
+  synthetic: true;
+}
+
+// ---------------------------------------------------------------- snapshot builder
+
+/** "Complaint: X; Diagnosis: Y" (AI extraction format). Free text from the offline parser is left unsplit. */
+function splitLabelled(text: string | null): { complaints: string | null; diagnosis: string | null } {
+  if (!text) return { complaints: null, diagnosis: null };
+  const c = /(?:^|;\s*)Complaint:\s*([^;]+)/i.exec(text)?.[1]?.trim() ?? null;
+  const d = /(?:^|;\s*)Diagnosis:\s*([^;]+)/i.exec(text)?.[1]?.trim() ?? null;
+  return { complaints: c, diagnosis: d };
+}
+
+function medicineSnapshot(m: DraftMedicine): PrescriptionMedicine {
+  const entry = catalogById(m.catalogId);
+  const verificationStatus: MedicineVerificationStatus = entry ? "catalog_match" : m.nameVerified ? "doctor_verified_as_spoken" : "unverified";
+  return {
+    id: m.id,
+    spokenName: m.name ?? "",
+    verifiedName: verificationStatus === "unverified" ? null : m.name,
+    ingredient: entry ? entry.ingredients.join(" + ") : null,
+    strength: m.strength,
+    dosageForm: entry?.form ?? null,
+    doseQuantity: m.dose,
+    frequency: m.frequency,
+    foodTiming: m.timing,
+    route: null,
+    durationDays: m.duration_days,
+    sourceTranscript: m.spoken,
+    verificationStatus,
+  };
+}
+
+const instructionLine = (m: PrescriptionMedicine) =>
+  [m.verifiedName ?? m.spokenName, m.strength, m.doseQuantity, m.frequency, m.foodTiming, m.durationDays ? `for ${m.durationDays} days` : null].filter(Boolean).join(" · ");
+
+/** Build the immutable approval snapshot from the working draft. Deep-copies everything. */
+export function buildRevision(
+  rx: Pick<Prescription, "id" | "patientId" | "draft">,
+  args: { revision: number; fingerprint: string; confirmedAt: string; doctorName: string; doctorLabel: string; idempotencyKey: string | null },
+): PrescriptionRevision {
+  const dx = rx.draft.diagnosis?.trim() || null;
+  const medicines = rx.draft.medicines.map(medicineSnapshot);
+  return {
+    id: revisionDocId(rx.id, args.revision),
+    prescriptionId: rx.id,
+    patientId: rx.patientId,
+    revision: args.revision,
+    status: "confirmed",
+    fingerprint: args.fingerprint,
+    diagnosisOrComplaintText: dx,
+    ...splitLabelled(dx),
+    medicines,
+    instructions: medicines.map(instructionLine),
+    advice: [...rx.draft.advice],
+    followUp: { afterDays: rx.draft.follow_up_days },
+    confirmedBy: { doctorName: args.doctorName, doctorLabel: args.doctorLabel },
+    confirmedAt: args.confirmedAt,
+    createdAt: args.confirmedAt,
+    updatedAt: args.confirmedAt,
+    supersededAt: null,
+    supersededReason: null,
+    patientAudio: {},
+    idempotencyKey: args.idempotencyKey,
+    synthetic: true,
+  };
+}
+
+// ---------------------------------------------------------------- server-side input validation
+
+const str = (max: number) => z.string().max(max);
+const nstr = (max: number) => z.string().max(max).nullable();
+export const IdSchema = z.string().regex(/^[a-z]{1,4}-[a-z0-9-]{3,48}$/, "Invalid id");
+const ShortId = z.string().regex(/^[A-Za-z0-9_-]{1,48}$/);
+const Iso = z.string().datetime({ offset: true });
+
+export const PatientInputSchema = z.object({
+  id: IdSchema,
+  name: str(80).trim().min(2),
+  age: z.number().int().min(0).max(120).nullable(),
+  sex: z.enum(["F", "M", "Other"]),
+  language: z.enum(["hi", "mr"]),
+  phone: z.string().max(20).regex(/^$|^\+?[\d\s-]{8,16}$/, "Invalid synthetic phone"),
+  consent: z.boolean(),
+  communicationConsent: z.boolean().optional(),
+});
+
+const ClarificationSchema = z.object({
+  field: z.enum(["name", "strength", "dose", "frequency", "timing", "duration_days"]),
+  literal: str(300),
+  reason: str(300),
+});
+
+export const DraftMedicineSchema = z.object({
+  id: ShortId,
+  name: nstr(120),
+  strength: nstr(60),
+  dose: nstr(60),
+  frequency: nstr(80),
+  timing: nstr(60),
+  duration_days: z.number().int().positive().max(3650).nullable(),
+  catalogId: nstr(40),
+  nameVerified: z.boolean(),
+  spoken: str(600),
+  clarify: z.array(ClarificationSchema).max(10),
+  notes: z.array(str(400)).max(20),
+});
+
+export const DraftStateSchema = z.object({
+  diagnosis: nstr(300),
+  medicines: z.array(DraftMedicineSchema).max(30),
+  advice: z.array(str(300)).max(20),
+  follow_up_days: z.number().int().positive().max(3650).nullable(),
+});
+
+const ChangeRecordSchema = z.object({
+  id: ShortId,
+  at: Iso,
+  medId: ShortId.nullable(),
+  field: str(40),
+  before: str(300),
+  after: str(300),
+  via: z.enum(["voice/text correction", "inline edit"]),
+  seen: z.boolean(),
+});
+
+export const PrescriptionCreateSchema = z.object({
+  id: IdSchema,
+  patientId: IdSchema,
+  source: z.enum(["sample", "microphone", "elevenlabs", "typed"]),
+  stt: z.object({ provider: z.literal("elevenlabs"), model: str(60), languageCode: nstr(10), fallbackUsed: z.boolean() }).optional(),
+  extraction: z.object({ provider: z.literal("gemini"), model: str(60), latencyMs: z.number().min(0).max(600_000), languages: z.array(str(10)).max(10) }).optional(),
+  parser: z.enum(["deterministic", "ai"]),
+  transcriptRaw: str(5000),
+  transcriptEdited: str(5000),
+  draft: DraftStateSchema,
+  unplaced: z.array(str(600)).max(30),
+  parserNotes: z.array(str(600)).max(40),
+});
+
+/** Fields the doctor may change on a working draft. Status and confirmation are NEVER client-writable. */
+export const DraftPatchSchema = z.object({
+  draft: DraftStateSchema.optional(),
+  acknowledged: z.array(str(200)).max(100).optional(),
+  changes: z.array(ChangeRecordSchema).max(200).optional(),
+}).strict();
+
+export const ConfirmRequestSchema = z.object({
+  /** Fingerprint of the content the doctor reviewed. A mismatch means the stored draft differs: refuse. */
+  expectedFingerprint: z.string().regex(/^[0-9a-f]{8}$/),
+  idempotencyKey: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/),
+});
+
+export const FollowUpSchema = z.object({ status: z.enum(["none", "better", "attention", "resolved"]) });
+
+export const AudioRefSchema = z.object({
+  revision: z.number().int().positive(),
+  fingerprint: z.string().regex(/^[0-9a-f]{8}$/),
+  language: z.enum(["hi", "mr"]),
+  model: str(60),
+  voiceId: str(60),
+  chars: z.number().int().min(0).max(100_000),
+});
+
+export const PatientResponseInputSchema = z.object({
+  doseEventId: IdSchema.nullable(),
+  patientId: IdSchema,
+  prescriptionId: IdSchema.nullable(),
+  response: z.enum(["taken", "not_taken", "need_help"]),
+  responseChannel: z.enum(["simulated", "web", "whatsapp", "ivr", "sms"]),
+});
+
+export type PatientInput = z.infer<typeof PatientInputSchema>;
+export type PrescriptionCreate = z.infer<typeof PrescriptionCreateSchema>;
+export type DraftPatch = z.infer<typeof DraftPatchSchema>;
+export type ConfirmRequest = z.infer<typeof ConfirmRequestSchema>;
+export type AudioRefInput = z.infer<typeof AudioRefSchema>;
+export type PatientResponseInput = z.infer<typeof PatientResponseInputSchema>;
+export type { Patient, Prescription };

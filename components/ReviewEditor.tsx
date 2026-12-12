@@ -24,6 +24,7 @@ export function ReviewEditor({ rx }: { rx: Prescription }) {
   const warnings = issues.filter((i) => i.level === "warning");
   const [reviewed, setReviewed] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
   const d = rx.draft;
 
   const edit = (fn: (d: DraftState) => void) => {
@@ -52,13 +53,19 @@ export function ReviewEditor({ rx }: { rx: Prescription }) {
 
   const ack = (key: string) => {
     setReviewed(false);
-    actions.patchRx(rx.id, { acknowledged: [...rx.acknowledged, key] });
+    actions.acknowledge(rx.id, key);
   };
 
   const confirm = () => {
     if (block.length || !reviewed) return;
     setConfirming(true);
-    setTimeout(() => { actions.confirm(rx.id); setConfirming(false); window.scrollTo({ top: 0, behavior: "smooth" }); }, 450);
+    setConfirmError(null);
+    setTimeout(async () => {
+      const r = await actions.confirm(rx.id);
+      setConfirming(false);
+      if (!r.ok) { setConfirmError(r.message); setReviewed(false); return; }
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }, 450);
   };
 
   return (
@@ -194,6 +201,7 @@ export function ReviewEditor({ rx }: { rx: Prescription }) {
             {confirming ? <Loader2 className="h-5 w-5 animate-spin" /> : <ShieldCheck className="h-5 w-5" />}
             Doctor Confirm &amp; Sign
           </Button>
+          {confirmError && <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-800">Not confirmed: {confirmError}</p>}
           <p className="mt-2 text-center text-xs text-muted">
             {block.length > 0 ? `${block.length} blocker(s) must be resolved first.` : !reviewed ? "Tick the review checkbox to enable." : `Signs as ${DEMO_DOCTOR.name}.`}
           </p>

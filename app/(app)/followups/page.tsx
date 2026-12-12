@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { AlertTriangle, BellRing, CheckCircle2, PhoneOff, Smile, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { AlertTriangle, BellRing, CheckCircle2, Phone, PhoneOff, Smile, X } from "lucide-react";
+import { RealCallDialog } from "@/components/RealCallDialog";
 import { Badge, Button, Card, Empty, LinkButton, Loading, SectionTitle, fmtDateTime } from "@/components/ui";
 import { FOLLOW_UP_PROMPT_HI } from "@/lib/script";
 import { actions, isConfirmed, useDB } from "@/lib/store";
@@ -11,6 +12,9 @@ import type { Patient, Prescription } from "@/lib/types";
 export default function FollowUpsPage() {
   const db = useDB();
   const [sim, setSim] = useState<string | null>(null);
+  const [callRx, setCallRx] = useState<string | null>(null);
+  const [callsOn, setCallsOn] = useState(false);
+  useEffect(() => { void fetch("/api/health/calls").then((r) => r.json()).then((h) => setCallsOn(!!h.enabled)).catch(() => {}); }, []);
   if (!db) return <Loading />;
 
   const confirmed = db.prescriptions.filter(isConfirmed);
@@ -23,7 +27,7 @@ export default function FollowUpsPage() {
     <div className="space-y-8">
       <div className="flex items-start gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
         <PhoneOff className="mt-0.5 h-5 w-5 shrink-0" />
-        <p><strong>Simulation only.</strong> No calls, SMS or WhatsApp messages are placed. Use &ldquo;Simulate Follow-up&rdquo; to demo the patient check-in flow with synthetic data.</p>
+        <p><strong>{callsOn ? "Simulation by default." : "Simulation only."}</strong> {callsOn ? "\u201cSimulate Follow-up\u201d places no call. \u201cPlace real call\u201d rings an allow-listed demo number via Twilio. " : "No calls, SMS or WhatsApp messages are placed. "}Use &ldquo;Simulate Follow-up&rdquo; to demo the patient check-in flow with synthetic data.</p>
       </div>
 
       <section>
@@ -65,12 +69,14 @@ export default function FollowUpsPage() {
                   {r.followUp.status === "resolved" && <Badge tone="teal">Reviewed</Badge>}
                 </div>
                 <Button variant="secondary" className="mt-3 px-3 py-2 text-xs" onClick={() => setSim(r.id)}><BellRing className="h-3.5 w-3.5" /> Simulate Follow-up</Button>
+                {callsOn && <Button variant="secondary" className="ml-2 mt-3 px-3 py-2 text-xs" onClick={() => setCallRx(r.id)}><Phone className="h-3.5 w-3.5" /> Place real call</Button>}
               </Card>
             ))}
           </div>
         )}
       </section>
 
+      {callRx && confirmed.find((r) => r.id === callRx) && <RealCallDialog rx={confirmed.find((r) => r.id === callRx)!} patient={patient(confirmed.find((r) => r.id === callRx)!.patientId)} onClose={() => setCallRx(null)} />}
       {active && <SimDialog rx={active} patient={patient(active.patientId)} onClose={() => setSim(null)} />}
     </div>
   );

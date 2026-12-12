@@ -1,0 +1,37 @@
+import "server-only";
+import { randomUUID } from "node:crypto";
+import { and, eq, gte, inArray, sql } from "drizzle-orm";
+import { getDb } from "./client";
+import { accessCodes, accessEvents, assistanceRequests, prescriptions, revisions } from "./schema";
+import { LOCK_WINDOW_MS } from "../inbound/flow";
+
+const FAIL_TYPES = ["code_not_found", "code_expired", "code_revoked"];
+
+export async function recordAccessEvent(e: { callSid: string; type: string; codeHash?: string | null; callerHash?: string | null; revisionId?: string | null; language?: string | null }) {
+  await getDb().insert(accessEvents).values({ id: randomUUID(), callSid: e.callSid, type: e.type, codeHash: e.codeHash ?? null, callerHash: e.callerHash ?? null, revisionId: e.revisionId ?? null, language: e.language ?? null });
+}
+
+/** Failures in the last hour for this code hash and for this caller hash (DB-backed, so it works across Cloud Run instances). */
+export async function recentFailures(codeHash: string | null, callerHash: string | null, now = Date.now()) {
+  const since = new Date(now - LOCK_WINDOW_MS);
+  const count = async (col: typeof accessEvents.codeHash | typeof accessEvents.callerHash, v: string | null) => {
+    if (!v) return 0;
+    const [r] = await getDb().select({ n: sql<number>`count(*)::int` }).from(accessEvents).where(and(eq(col, v), inArray(accessEvents.type, FAIL_TYPES), gte(accessEvents.createdAt, since)));
+    return r?.n ?? 0;
+  };
+  return { code: await count(accessEvents.codeHash, codeHash), caller: await count(accessEvents.callerHash, callerHash) };
+}
+
+/** The code row (by HMAC hash) plus its revision's prescription; `current` is true only when that revision is still the confirmed, live one. */
+export async function lookupCode(codeHash: string) {
+  const [row] = await getDb().select({ code: accessCodes.code, expiresAt: accessCodes.expiresAt, revokedAt: accessCodes.revokedAt, revisionId: accessCodes.revisionId })
+    .from(accessCodes).where(eq(accessCodes.code, codeHash)).limit(1);
+  if (!row) return null;
+  const [rev] = await getDb().select({ prescriptionId: revisions.prescriptionId }).from(revisions).where(eq(revisions.id, row.revisionId)).limit(1);
+  const [rx] = rev ? await getDb().select({ status: prescriptions.status, current: prescriptions.currentRevisionId, patientId: prescriptions.patientId }).from(prescriptions).where(eq(prescriptions.id, rev.prescriptionId)).limit(1) : [];
+  return { ...row, prescriptionId: rev?.prescriptionId ?? null, patientId: rx?.patientId ?? null, current: !!rx && rx.status === "confirmed" && rx.current === row.revisionId };
+}
+
+export async function createCallAssistance(p: { prescriptionId: string | null; patientId: string | null }) {
+  await getDb().insert(assistanceRequests).values({ id: randomUUID(), prescriptionId: p.prescriptionId, patientId: p.patientId, channel: "call", message: "Patient pressed 2 (help) on the Parchi Suno phone line." });
+}

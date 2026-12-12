@@ -1,6 +1,9 @@
 node_modules
 .next
 .git
+.beads
+.dolt
+docs
 .github
 .env
 .env.*

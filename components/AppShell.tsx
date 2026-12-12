@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { BellRing, LayoutDashboard, PlusCircle, ShieldAlert, Users } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { Activity, BellRing, LayoutDashboard, PlusCircle, ShieldAlert, Users } from "lucide-react";
 import type { ReactNode } from "react";
 
 const NAV = [
@@ -10,6 +10,7 @@ const NAV = [
   { href: "/new", label: "New Prescription", short: "New", icon: PlusCircle },
   { href: "/patients", label: "Patients", short: "Patients", icon: Users },
   { href: "/followups", label: "Follow-ups", short: "Follow-ups", icon: BellRing },
+  { href: "/activity", label: "Activity", short: "Activity", icon: Activity },
 ];
 
 export function Logo() {
@@ -32,6 +33,12 @@ export function Logo() {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const path = usePathname();
+  const router = useRouter();
+  async function logout() {
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => null);
+    router.replace("/login");
+    router.refresh();
+  }
   const active = (href: string) => path.startsWith(href) || (href === "/new" && path.startsWith("/rx"));
 
   return (
@@ -60,6 +67,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             ))}
           </nav>
           <Link href="/" className="hidden text-sm font-medium text-muted hover:text-teal-900 lg:inline">About Parchi</Link>
+          <button type="button" onClick={logout} className="text-sm font-medium text-muted hover:text-teal-900">Log out</button>
         </div>
       </header>
 
@@ -70,7 +78,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </footer>
 
       {/* Mobile bottom navigation */}
-      <nav className="no-print fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-line bg-white/95 backdrop-blur md:hidden" aria-label="Main mobile">
+      <nav className="no-print fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-line bg-white/95 backdrop-blur md:hidden" aria-label="Main mobile">
         {NAV.map(({ href, short, icon: Icon }) => (
           <Link key={href} href={href} className={`flex flex-col items-center gap-0.5 py-2.5 text-[11px] font-medium ${active(href) ? "text-emerald-700" : "text-muted"}`}>
             <Icon className={`h-5 w-5 ${active(href) ? "stroke-[2.4]" : ""}`} aria-hidden />

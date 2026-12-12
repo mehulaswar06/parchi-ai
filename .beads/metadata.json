@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "parchi_ai",
+  "project_id": "88a67260-3421-4760-8f18-79ac8398bf26"
+}

@@ -7,7 +7,8 @@ import { correctionContext, resolveAiCorrection } from "@/lib/ai/correctionAi";
 import { parseCorrection, type CorrectionResult } from "@/lib/correction";
 import { uid } from "@/lib/parser";
 import { actions } from "@/lib/store";
-import { DEMO_DOCTOR, SAMPLE_CORRECTION, type DraftMedicine, type DraftState, type Prescription } from "@/lib/types";
+import { confirmOnServer, type IssuedCode } from "@/lib/confirmClient";
+import { DEMO_DOCTOR, SAMPLE_CORRECTION, type DraftMedicine, type DraftState, type Patient, type Prescription } from "@/lib/types";
 import { fmtSeconds, hasDevanagari, useVoiceInput } from "@/lib/voice/useVoiceInput";
 import { blockers, validateDraft, type Issue } from "@/lib/validate";
 import { DOSE_PRESETS, FREQUENCIES, TIMINGS, frequencyByLabel } from "@/lib/vocab";
@@ -18,12 +19,13 @@ const RxCtx = createContext("");
 
 type MedKey = keyof Pick<DraftMedicine, "name" | "strength" | "dose" | "frequency" | "timing" | "duration_days">;
 
-export function ReviewEditor({ rx }: { rx: Prescription }) {
+export function ReviewEditor({ rx, patient, onIssued }: { rx: Prescription; patient: Patient; onIssued?: (c: IssuedCode | null, note?: string) => void }) {
   const issues = useMemo(() => validateDraft(rx), [rx]);
   const block = blockers(issues);
   const warnings = issues.filter((i) => i.level === "warning");
   const [reviewed, setReviewed] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [confirmError, setConfirmError] = useState<{ message: string; issues: string[] } | null>(null);
   const d = rx.draft;
 
   const edit = (fn: (d: DraftState) => void) => {
@@ -55,10 +57,17 @@ export function ReviewEditor({ rx }: { rx: Prescription }) {
     actions.patchRx(rx.id, { acknowledged: [...rx.acknowledged, key] });
   };
 
-  const confirm = () => {
-    if (block.length || !reviewed) return;
+  const confirm = async () => {
+    if (block.length || !reviewed || confirming) return;
     setConfirming(true);
-    setTimeout(() => { actions.confirm(rx.id); setConfirming(false); window.scrollTo({ top: 0, behavior: "smooth" }); }, 450);
+    setConfirmError(null);
+    const out = await confirmOnServer(rx, patient);
+    if (out.kind === "rejected") { setConfirming(false); setConfirmError({ message: out.message, issues: out.issues }); return; }
+    // Server saved (or is unavailable in keyless demo): the existing local confirmation flow proceeds either way.
+    onIssued?.(out.kind === "saved" ? out.issued : null, out.kind === "local-only" ? out.reason : undefined);
+    actions.confirm(rx.id);
+    setConfirming(false);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   return (
@@ -194,6 +203,12 @@ export function ReviewEditor({ rx }: { rx: Prescription }) {
             {confirming ? <Loader2 className="h-5 w-5 animate-spin" /> : <ShieldCheck className="h-5 w-5" />}
             Doctor Confirm &amp; Sign
           </Button>
+          {confirmError && (
+            <div role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">
+              <p className="font-semibold">{confirmError.message}</p>
+              {confirmError.issues.length > 0 && <ul className="mt-1 list-disc pl-5">{confirmError.issues.map((i) => <li key={i}>{i}</li>)}</ul>}
+            </div>
+          )}
           <p className="mt-2 text-center text-xs text-muted">
             {block.length > 0 ? `${block.length} blocker(s) must be resolved first.` : !reviewed ? "Tick the review checkbox to enable." : `Signs as ${DEMO_DOCTOR.name}.`}
           </p>

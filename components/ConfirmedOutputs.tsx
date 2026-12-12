@@ -7,6 +7,7 @@ import { buildPatientScript, type ScriptLine } from "@/lib/script";
 import type { Language, Patient, Prescription } from "@/lib/types";
 import { currentRevision, generatePatientAudio, getPatientAudio, purgePatientAudio, type PatientAudio } from "@/lib/voice/patientAudio";
 import { Badge, Button, Card, SectionTitle } from "./ui";
+import { WhatsAppSend } from "./WhatsAppSend";
 
 /** Rendered ONLY for prescriptions whose confirmation fingerprint matches current content. */
 export function ConfirmedOutputs({ rx, patient }: { rx: Prescription; patient: Patient }) {
@@ -272,6 +273,8 @@ function AudioPanel({ rx, patient }: { rx: Prescription; patient: Patient }) {
       ) : (
         <button className="mt-3 text-xs font-semibold text-muted underline" onClick={() => setShowBrowser(true)}>Use browser voice instead (fallback)</button>
       )}
+
+      <WhatsAppSend rx={rx} patient={patient} />
 
       <Button variant="secondary" className="mt-4 w-full" onClick={() => setWhatsapp(true)}>
         <MessageCircle className="h-4 w-4" /> Preview WhatsApp message

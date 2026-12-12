@@ -6,7 +6,7 @@ import { NextResponse } from "next/server";
  * Per-IP sliding minute window + a per-instance daily cap per route. On multi-instance hosts
  * (e.g. Cloud Run) the caps are per instance — an approximation suitable for a prototype.
  */
-type Route = "stt" | "extract" | "correct" | "tts";
+type Route = "stt" | "extract" | "correct" | "tts" | "wa" | "call" | "login";
 
 const num = (v: string | undefined, d: number) => (v && /^\d+$/.test(v) ? parseInt(v, 10) : d);
 const LIMITS: Record<Route, { perMinute: number; perDay: number }> = {
@@ -14,6 +14,9 @@ const LIMITS: Record<Route, { perMinute: number; perDay: number }> = {
   extract: { perMinute: num(process.env.PARCHI_LIMIT_AI_PER_MIN, 10), perDay: num(process.env.PARCHI_LIMIT_AI_PER_DAY, 500) },
   correct: { perMinute: num(process.env.PARCHI_LIMIT_AI_PER_MIN, 10), perDay: num(process.env.PARCHI_LIMIT_AI_PER_DAY, 500) },
   tts: { perMinute: num(process.env.PARCHI_LIMIT_TTS_PER_MIN, 3), perDay: num(process.env.PARCHI_LIMIT_TTS_PER_DAY, 100) },
+  wa: { perMinute: num(process.env.PARCHI_LIMIT_WA_PER_MIN, 3), perDay: num(process.env.PARCHI_LIMIT_WA_PER_DAY, 50) },
+  login: { perMinute: num(process.env.PARCHI_LIMIT_LOGIN_PER_MIN, 5), perDay: num(process.env.PARCHI_LIMIT_LOGIN_PER_DAY, 500) },
+  call: { perMinute: num(process.env.PARCHI_LIMIT_CALL_PER_MIN, 2), perDay: num(process.env.PARCHI_LIMIT_CALL_PER_DAY, 10) },
 };
 
 const hits = new Map<string, number[]>(); // `${route}:${ip}` -> timestamps (ms) within the last minute

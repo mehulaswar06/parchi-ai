@@ -17,6 +17,6 @@ export async function POST(req: Request, { params }: Ctx) {
     const b = await body(req, ConfirmRequestSchema);
     if (!b.ok) return b.error;
     const r = await repos.prescriptions.confirm(id, b.data);
-    return r.ok ? json({ prescription: r.rx, revision: r.revision, idempotent: r.idempotent, superseded: r.writes.revisions.filter((x) => x.status === "superseded") }) : reject(r);
+    return r.ok ? json({ prescription: r.rx, revision: r.revision, idempotent: r.idempotent, superseded: r.writes.revisions.filter((x) => x.status === "superseded"), schedules: r.writes.schedules, doseEvents: r.writes.doseEvents }) : reject(r);
   });
 }

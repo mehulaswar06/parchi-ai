@@ -2,6 +2,7 @@ import { z } from "zod";
 import { viewMatch } from "../medicines/draftMatch";
 import { calculateQuantity, fmtFrac, parseDose, parseSchedule } from "../medicines/quantity";
 import { ingredientById, medicineById } from "../medicines/registry";
+import type { ScheduledDoseEvent } from "../schedule/engine";
 import type { DraftMedicine, Language, Patient, Prescription } from "../types";
 
 /**
@@ -10,7 +11,7 @@ import type { DraftMedicine, Language, Patient, Prescription } from "../types";
  * The working objects the UI already edits stay as they are (`Patient`, `Prescription` + `DraftState` in lib/types.ts).
  * This module adds what persistence needs on top of them:
  *  - immutable, doctor-approved revision snapshots (`PrescriptionRevision`, `PrescriptionMedicine`)
- *  - contracts for later steps (`DoseEvent`, `PatientResponse`, `FollowUpAlert`) — defined, not scheduled yet
+ *  - scheduled dose events (Step 3, see lib/schedule) and contracts for later steps (`PatientResponse`, `FollowUpAlert`)
  *  - zod schemas used for server-side input validation.
  *
  * Field-name mapping to the Round 3 spec (kept to avoid churning working UI code):
@@ -134,18 +135,12 @@ export interface PatientAudioRef {
 
 // ---------------------------------------------------------------- later-step contracts (no scheduling yet)
 
-export type DoseEventStatus = "scheduled" | "taken" | "not_taken" | "need_help" | "missed" | "superseded";
-export interface DoseEvent {
-  id: string;
-  patientId: string;
-  prescriptionId: string;
-  prescriptionRevision: number;
-  medicineId: string;
-  scheduledAt: string;
-  status: DoseEventStatus;
-  createdAt: string;
-  updatedAt: string;
-}
+/**
+ * A planned administration (schedule status only). Patient responses (PatientResponse) and message delivery
+ * (DispatchAttempt) are separate records — scheduling or delivering a reminder never marks a dose taken.
+ */
+export type DoseEvent = ScheduledDoseEvent;
+export type DoseEventStatus = ScheduledDoseEvent["status"];
 
 export type PatientResponseValue = "taken" | "not_taken" | "need_help";
 export type ResponseChannel = "simulated" | "web" | "whatsapp" | "ivr" | "sms";

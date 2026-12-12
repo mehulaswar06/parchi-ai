@@ -1,7 +1,7 @@
 import { duplicateIngredients } from "./catalog";
 import { viewMatch } from "./medicines/draftMatch";
 import { resolveForm } from "./medicines/form";
-import { calculateQuantity } from "./medicines/quantity";
+import { calculateQuantity, parseSchedule } from "./medicines/quantity";
 import { ingredientById, medicineById } from "./medicines/registry";
 import { DraftSchema } from "./schema";
 import { toSchemaDraft } from "./parser";
@@ -64,7 +64,10 @@ export function validateDraft(rx: Pick<Prescription, "draft" | "unplaced" | "ack
     for (const c of m.clarify) {
       issues.push({ key: `${m.id}-clarify-${c.field}`, level: "blocker", medId: m.id, field: c.field, message: `${label}: ${c.reason} — doctor said "${c.literal}". Choose the intended ${FIELD_LABEL[c.field].toLowerCase()}.` });
     }
+    // In an explicit slot pattern (1-0-2) the per-slot quantities ARE the dose; only the unit must be known.
+    const slotDose = parseSchedule(m.frequency).kind === "slots" && (m.dosageForm === "tablet" || m.dosageForm === "capsule");
     for (const f of ["strength", "dose", "frequency", "duration_days"] as const) {
+      if (f === "dose" && slotDose) continue;
       if (m[f] === null || m[f] === "" ) {
         if (m.clarify.some((c) => c.field === f)) continue;
         issues.push({ key: `${m.id}-${f}`, level: "blocker", medId: m.id, field: f, message: `${label}: ${FIELD_LABEL[f].toLowerCase()} was not dictated. Enter it manually.` });

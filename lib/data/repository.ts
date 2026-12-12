@@ -15,6 +15,10 @@ import {
 } from "./models";
 import { planAudioRef, planConfirm, planDraftPatch, planReopen, notFound, type ConfirmPlan, type Rejection } from "./approval";
 import { seedData } from "./seed";
+import type { AcceptInput, MedicationSchedule } from "../schedule/engine";
+import { planAccept, planPropose, planSkip, type ScheduleRejection } from "../schedule/plan";
+import { attemptId, buildAttempt, checkEligibility, type DispatchAttempt, type DispatchChannel, type IneligibleReason, type ReminderPayload } from "../schedule/dispatch";
+import { DEFAULT_REMINDER_CONFIG } from "../schedule/config";
 
 /**
  * Repository layer.
@@ -34,6 +38,12 @@ export interface Tx {
   getRevisions(prescriptionId: string): Promise<PrescriptionRevision[]>;
   getDoseEvents(prescriptionId: string): Promise<DoseEvent[]>;
   getOpenAlerts(prescriptionId: string): Promise<FollowUpAlert[]>;
+  getSchedules(prescriptionId: string): Promise<MedicationSchedule[]>;
+  getSchedule(id: string): Promise<MedicationSchedule | null>;
+  getDoseEvent(id: string): Promise<DoseEvent | null>;
+  getDispatchAttempt(id: string): Promise<DispatchAttempt | null>;
+  putSchedule(s: MedicationSchedule): void;
+  putDispatchAttempt(a: DispatchAttempt): void;
   putPatient(p: Patient): void;
   putPrescription(rx: Prescription): void;
   putRevision(r: PrescriptionRevision): void;
@@ -51,6 +61,11 @@ export interface StorageBackend {
   listRevisions(): Promise<PrescriptionRevision[]>;
   listResponses(patientId: string): Promise<PatientResponse[]>;
   listAlerts(status?: FollowUpAlert["status"]): Promise<FollowUpAlert[]>;
+  listSchedules(): Promise<MedicationSchedule[]>;
+  listDoseEvents(): Promise<DoseEvent[]>;
+  /** Events with fromIso <= scheduledAt <= toIso (any status; callers filter). */
+  listEventsBetween(fromIso: string, toIso: string): Promise<DoseEvent[]>;
+  listDispatchAttempts(): Promise<DispatchAttempt[]>;
   isSeeded(): Promise<boolean>;
   markSeeded(at: string): Promise<void>;
   /** Delete every record in this environment (synthetic demo environments only). */
@@ -86,13 +101,16 @@ export class ParchiRepositories {
       s.patients.forEach((p) => tx.putPatient(p));
       s.prescriptions.forEach((rx) => tx.putPrescription(rx));
       s.revisions.forEach((r) => tx.putRevision(r));
+      s.schedules.forEach((x) => tx.putSchedule(x));
     });
     await this.backend.markSeeded(this.clock());
   }
 
   async snapshot() {
-    const [patients, prescriptions, revisions] = await Promise.all([this.backend.listPatients(), this.backend.listPrescriptions(), this.backend.listRevisions()]);
+    const [patients, prescriptions, revisions, schedules, doseEvents] = await Promise.all([this.backend.listPatients(), this.backend.listPrescriptions(), this.backend.listRevisions(), this.backend.listSchedules(), this.backend.listDoseEvents()]);
     return {
+      schedules: schedules.sort((a, b) => a.id.localeCompare(b.id)),
+      doseEvents: doseEvents.sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt)),
       patients: patients.sort(byNewest),
       prescriptions: prescriptions.filter((r) => !r.discardedAt).sort(byNewest),
       revisions: revisions.sort((a, b) => a.prescriptionId.localeCompare(b.prescriptionId) || a.revision - b.revision),
@@ -145,17 +163,18 @@ export class ParchiRepositories {
         return { ok: true, rx, created: true };
       }),
 
-    patchDraft: (id: string, patch: DraftPatch) => this.change(id, (rx, revs, events, now) => planDraftPatch(rx, revs, events, patch, now)),
-    reopen: (id: string) => this.change(id, (rx, revs, events, now) => planReopen(rx, revs, events, now)),
+    patchDraft: (id: string, patch: DraftPatch) => this.change(id, (rx, revs, events, now, scheds) => planDraftPatch(rx, revs, events, patch, now, scheds)),
+    reopen: (id: string) => this.change(id, (rx, revs, events, now, scheds) => planReopen(rx, revs, events, now, scheds)),
 
     confirm: (id: string, req: ConfirmRequest): Promise<ConfirmPlan | Rejection> =>
       this.backend.transaction(async (tx) => {
-        const [rx, revisions, events] = await Promise.all([tx.getPrescription(id), tx.getRevisions(id), tx.getDoseEvents(id)]);
-        const plan = planConfirm(rx?.discardedAt ? null : rx, revisions, events, req, this.clock());
+        const [rx, revisions, events, schedules] = await Promise.all([tx.getPrescription(id), tx.getRevisions(id), tx.getDoseEvents(id), tx.getSchedules(id)]);
+        const plan = planConfirm(rx?.discardedAt ? null : rx, revisions, events, req, this.clock(), schedules);
         if (plan.ok) {
           if (plan.writes.rx) tx.putPrescription(plan.writes.rx);
           plan.writes.revisions.forEach((r) => tx.putRevision(r));
           plan.writes.doseEvents.forEach((e) => tx.putDoseEvent(e));
+          plan.writes.schedules.forEach((x) => tx.putSchedule(x));
         }
         return plan;
       }),
@@ -193,6 +212,98 @@ export class ParchiRepositories {
       }),
   };
 
+  // ------------------------------------------------------------ medication reminder schedules (Step 3)
+  readonly schedules = {
+    list: (prescriptionId: string) => this.backend.transaction((tx) => tx.getSchedules(prescriptionId)),
+    events: (prescriptionId: string) => this.backend.transaction((tx) => tx.getDoseEvents(prescriptionId)).then((l) => l.sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt))),
+
+    /** Create pending schedules for the current approved revision (idempotent; used for records confirmed before Step 3). */
+    propose: (prescriptionId: string): Promise<Result<{ schedules: MedicationSchedule[] }>> =>
+      this.backend.transaction(async (tx) => {
+        const [rx, revisions, existing] = await Promise.all([tx.getPrescription(prescriptionId), tx.getRevisions(prescriptionId), tx.getSchedules(prescriptionId)]);
+        const p = planPropose(rx, revisions, existing, this.clock());
+        if (!p.ok) return p as ScheduleRejection;
+        p.schedules.forEach((s) => tx.putSchedule(s));
+        return { ok: true, schedules: [...existing, ...p.schedules] };
+      }),
+
+    /** Accept defaults or adjusted times. Idempotent: deterministic event ids; repeating the same request writes nothing new. */
+    accept: (scheduleId: string, input: AcceptInput): Promise<Result<{ schedule: MedicationSchedule; events: DoseEvent[] }>> =>
+      this.backend.transaction(async (tx) => {
+        const schedule = await tx.getSchedule(scheduleId);
+        if (!schedule) return { ok: false, status: 404, code: "not_found", message: "Schedule not found." } as ScheduleRejection;
+        const [rx, revisions, events] = await Promise.all([tx.getPrescription(schedule.prescriptionId), tx.getRevisions(schedule.prescriptionId), tx.getDoseEvents(schedule.prescriptionId)]);
+        const p = planAccept(schedule, rx, revisions, events, input, this.clock());
+        if (!p.ok) return p;
+        p.schedules.forEach((s) => tx.putSchedule(s));
+        p.events.forEach((e) => tx.putDoseEvent(e));
+        const final = p.schedules[0] ?? schedule;
+        const byId = new Map(events.map((e) => [e.id, e]));
+        p.events.forEach((e) => byId.set(e.id, e));
+        return { ok: true, schedule: final, events: [...byId.values()].filter((e) => e.scheduleId === scheduleId).sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt)) };
+      }),
+
+    skip: (scheduleId: string): Promise<Result<{ schedule: MedicationSchedule; events: DoseEvent[] }>> =>
+      this.backend.transaction(async (tx) => {
+        const schedule = await tx.getSchedule(scheduleId);
+        const events = schedule ? await tx.getDoseEvents(schedule.prescriptionId) : [];
+        const p = planSkip(schedule, events, this.clock());
+        if (!p.ok) return p;
+        p.schedules.forEach((s) => tx.putSchedule(s));
+        p.events.forEach((e) => tx.putDoseEvent(e));
+        return { ok: true, schedule: p.schedules[0] ?? schedule!, events: p.events };
+      }),
+  };
+
+  // ------------------------------------------------------------ due-event processing (provider-neutral)
+  readonly dispatch = {
+    /**
+     * Prepare reminders for events that are due now. Each event is checked inside its own transaction, and the attempt
+     * id is derived from the event id, so concurrent or repeated runs can never prepare the same reminder twice.
+     * Nothing is sent here; no event is ever marked taken or delivered.
+     */
+    processDue: async (opts: { channel?: DispatchChannel; graceMinutes?: number } = {}) => {
+      const now = this.clock();
+      const grace = opts.graceMinutes ?? DEFAULT_REMINDER_CONFIG.dispatchGraceMinutes;
+      const from = new Date(Date.parse(now) - grace * 60_000).toISOString();
+      const candidates = (await this.backend.listEventsBetween(from, now)).filter((e) => e.status === "scheduled");
+      const prepared: ReminderPayload[] = [];
+      const skipped: Partial<Record<IneligibleReason, number>> = {};
+      for (const c of candidates) {
+        const r = await this.backend.transaction(async (tx) => {
+          const [event, schedule, rx, revisions, attempt] = await Promise.all([tx.getDoseEvent(c.id), tx.getSchedule(c.scheduleId), tx.getPrescription(c.prescriptionId), tx.getRevisions(c.prescriptionId), tx.getDispatchAttempt(attemptId(c.id))]);
+          const patient = await tx.getPatient(c.patientId);
+          const ok = checkEligibility({ event, schedule, rx, revisions, patient, existingAttempt: attempt }, now, grace);
+          if (!ok.ok) return ok;
+          const a = buildAttempt(event!, patient!, opts.channel ?? "unassigned", now);
+          tx.putDispatchAttempt(a);
+          return { ok: true as const, payload: a.payload };
+        });
+        if (r.ok) prepared.push(r.payload); else skipped[r.reason] = (skipped[r.reason] ?? 0) + 1;
+      }
+      const completed = await this.completeFinished(now);
+      return { now, checked: candidates.length, prepared, skipped, completedSchedules: completed };
+    },
+    attempts: () => this.backend.listDispatchAttempts(),
+  };
+
+  /** Active schedules whose every event is in the past become "completed" (events keep their own status). */
+  private async completeFinished(now: string): Promise<number> {
+    const active = (await this.backend.listSchedules()).filter((s) => s.status === "active");
+    let n = 0;
+    for (const s of active) {
+      const done = await this.backend.transaction(async (tx) => {
+        const cur = await tx.getSchedule(s.id);
+        const events = (await tx.getDoseEvents(s.prescriptionId)).filter((e) => e.scheduleId === s.id && e.status === "scheduled");
+        if (!cur || cur.status !== "active" || !events.length || events.some((e) => e.scheduledAt > now)) return false;
+        tx.putSchedule({ ...cur, status: "completed", updatedAt: now });
+        return true;
+      });
+      if (done) n++;
+    }
+    return n;
+  }
+
   // ------------------------------------------------------------ patient responses & follow-up alerts
   readonly responses = {
     record: (input: PatientResponseInput): Promise<Result<{ response: PatientResponse; alert: FollowUpAlert | null }>> =>
@@ -229,15 +340,16 @@ export class ParchiRepositories {
       }),
   };
 
-  private change(id: string, plan: (rx: Prescription | null, revs: PrescriptionRevision[], events: DoseEvent[], now: string) => ReturnType<typeof planReopen>) {
+  private change(id: string, plan: (rx: Prescription | null, revs: PrescriptionRevision[], events: DoseEvent[], now: string, schedules: MedicationSchedule[]) => ReturnType<typeof planReopen>) {
     return this.backend.transaction(async (tx) => {
-      const [rx, revisions, events] = await Promise.all([tx.getPrescription(id), tx.getRevisions(id), tx.getDoseEvents(id)]);
+      const [rx, revisions, events, schedules] = await Promise.all([tx.getPrescription(id), tx.getRevisions(id), tx.getDoseEvents(id), tx.getSchedules(id)]);
       if (rx?.discardedAt) return notFound();
-      const p = plan(rx, revisions, events, this.clock());
+      const p = plan(rx, revisions, events, this.clock(), schedules);
       if (p.ok) {
         tx.putPrescription(p.writes.rx);
         p.writes.revisions.forEach((r) => tx.putRevision(r));
         p.writes.doseEvents.forEach((e) => tx.putDoseEvent(e));
+        p.writes.schedules.forEach((x) => tx.putSchedule(x));
       }
       return p;
     });

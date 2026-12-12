@@ -20,6 +20,7 @@ start() {
     PARCHI_DATA_MODE=firestore PARCHI_DATA_ENV=${PARCHI_DATA_ENV:-demo-http-check} \
     PARCHI_DEMO_ACCESS_CODE=${PARCHI_DEMO_ACCESS_CODE:-synthetic-demo-code} \
     PARCHI_SESSION_SECRET=${PARCHI_SESSION_SECRET:-local-http-check-session-secret-0123456789} \
+    PARCHI_WORKER_TOKEN=${PARCHI_WORKER_TOKEN:-local-http-check-worker-token-0123456789abcdef} \
     PORT=$PORT npx next start -p "$PORT" >/tmp/parchi-http-check.log 2>&1 &
   else
     env -u PARCHI_DATA_MODE PORT=$PORT npx next start -p "$PORT" >/tmp/parchi-http-check.log 2>&1 &
@@ -81,6 +82,18 @@ R1=$(curl -sf -b "$JAR" -X POST "${H[@]}" -d "{\"expectedFingerprint\":\"$FP\",\
 R1b=$(curl -sf -b "$JAR" -X POST "${H[@]}" -d "{\"expectedFingerprint\":\"$FP\",\"idempotencyKey\":\"key-confirm-1\"}" "$BASE/api/data/prescriptions/$RXID/confirm")
 ( echo "$R1b" | grep -q '"idempotent":true' ) || fail "duplicate confirm is idempotent"; pass "duplicate confirm is idempotent"
 
+# --- Step 3: reminder schedule proposed on confirmation, accepted once, idempotent on retry
+SCHED=$(curl -sf -b "$JAR" "$BASE/api/data/snapshot" | node -e 'const s=JSON.parse(require("fs").readFileSync(0));const x=s.schedules.filter(x=>x.prescriptionId===process.argv[1]&&x.prescriptionRevision===1);if(x.length!==1||x[0].status!=="pending_acceptance")process.exit(1);console.log(x[0].id)' "$RXID") || fail "pending schedule proposed on confirmation"; pass "pending schedule proposed on confirmation ($SCHED)"
+ACC=$(curl -sf -b "$JAR" -X POST "${H[@]}" -d '{}' "$BASE/api/data/schedules/$SCHED/accept")
+( echo "$ACC" | node -e 'const r=JSON.parse(require("fs").readFileSync(0));if(r.schedule.status!=="active"||r.events.length!==5||r.events[0].localTime!=="21:00")process.exit(1)' ) || fail "accept defaults -> 5 events at 9:00 PM"; pass "accept defaults -> 5 events at 9:00 PM (HS)"
+ACC2=$(curl -sf -b "$JAR" -X POST "${H[@]}" -d '{}' "$BASE/api/data/schedules/$SCHED/accept")
+( echo "$ACC2" | node -e 'const r=JSON.parse(require("fs").readFileSync(0));if(r.events.length!==5)process.exit(1)' ) || fail "repeat accept idempotent"; pass "repeat accept is idempotent (still 5 events)"
+expect 400 "invalid reminder time rejected" -b "$JAR" -X POST "${H[@]}" -d '{"times":{"night":"25:99"}}' "$BASE/api/data/schedules/$SCHED/accept"
+expect 401 "worker endpoint without token -> 401" -X POST "$BASE/api/worker/dispatch-due"
+expect 401 "worker endpoint with a browser session -> 401" -b "$JAR" -X POST "$BASE/api/worker/dispatch-due"
+WK=$(curl -sf -X POST -H "authorization: Bearer ${PARCHI_WORKER_TOKEN:-local-http-check-worker-token-0123456789abcdef}" "$BASE/api/worker/dispatch-due")
+( echo "$WK" | node -e 'const r=JSON.parse(require("fs").readFileSync(0));if(typeof r.prepared!=="number")process.exit(1)' ) || fail "worker processes due events"; pass "worker endpoint runs with token (prepared $(echo "$WK" | node -e 'console.log(JSON.parse(require("fs").readFileSync(0)).prepared)'))"
+
 # --- 12 restart the server: data must survive
 stop; start; pass "server restarted"
 # --- 13 a second, independent authorised session
@@ -88,6 +101,7 @@ curl -sf -c "$JAR2" -X POST "${H[@]}" -d "{\"accessCode\":\"${PARCHI_DEMO_ACCESS
 SNAP2=$(curl -sf -b "$JAR2" "$BASE/api/data/snapshot")
 ( echo "$SNAP2" | grep -q "Kavita Rao (Synthetic)" ) || fail "patient visible to second session after restart"; pass "patient visible to second session after restart"
 ( echo "$SNAP2" | grep -q "\"$RXID\"" ) || fail "prescription visible to second session after restart"; pass "prescription visible to second session after restart"
+( echo "$SNAP2" | node -e 'const s=JSON.parse(require("fs").readFileSync(0));const sc=s.schedules.find(x=>x.id===process.argv[1]);const ev=s.doseEvents.filter(e=>e.scheduleId===process.argv[1]);if(sc?.status!=="active"||ev.length!==5)process.exit(1)' "$SCHED" ) || fail "schedule + events survive restart, visible to second session"; pass "active schedule + 5 events survive restart and are visible to a second session"
 
 # --- 8-10 edit after confirmation -> new revision; old snapshot preserved
 EDIT=$(echo "$SNAP2" | npx tsx -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const rx=JSON.parse(s).prescriptions.find((r:any)=>r.id==='$RXID');rx.draft.medicines[0].duration_days=7;console.log(JSON.stringify({draft:rx.draft}))})")
@@ -97,6 +111,7 @@ FP2=$(echo "$EDIT" | npx tsx -e "import {fingerprint} from './lib/validate'; let
 R2=$(curl -sf -b "$JAR2" -X POST "${H[@]}" -d "{\"expectedFingerprint\":\"$FP2\",\"idempotencyKey\":\"key-confirm-2\"}" "$BASE/api/data/prescriptions/$RXID/confirm")
 ( echo "$R2" | grep -q '"revision":2' ) || fail "reconfirmed -> revision 2"; pass "reconfirmed -> revision 2"
 REVS=$(curl -sf -b "$JAR" "$BASE/api/data/prescriptions/$RXID/revisions")
+( curl -sf -b "$JAR2" "$BASE/api/data/snapshot" | node -e 'const s=JSON.parse(require("fs").readFileSync(0));const old=s.schedules.find(x=>x.id===process.argv[1]);const nw=s.schedules.find(x=>x.prescriptionId===process.argv[2]&&x.prescriptionRevision===2);const fut=s.doseEvents.filter(e=>e.scheduleId===process.argv[1]&&e.scheduledAt>new Date().toISOString());if(old?.status!=="superseded"||nw?.status!=="pending_acceptance"||fut.some(e=>e.status!=="superseded"))process.exit(1)' "$SCHED" "$RXID" ) || fail "revision 2: old schedule superseded, future events superseded, new proposal pending"; pass "revision 2: old schedule + future events superseded; new proposal pending"
 ( echo "$REVS" | node -e 'const r=JSON.parse(require("fs").readFileSync(0)).revisions;if(r.length!==2||r[0].status!=="superseded"||r[0].medicines[0].durationDays!==5||r[1].status!=="confirmed"||r[1].medicines[0].durationDays!==7)process.exit(1)' ) || fail "revision 1 snapshot preserved (5 days), revision 2 active (7 days)"; pass "revision 1 snapshot preserved (5 days), revision 2 active (7 days)"
 
 # --- logout

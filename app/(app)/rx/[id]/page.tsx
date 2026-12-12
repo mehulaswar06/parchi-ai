@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft, BellRing, FileQuestion, PencilLine, ShieldCheck, Trash2 } from "lucide-react";
 import { ConfirmedOutputs } from "@/components/ConfirmedOutputs";
+import { ReminderSchedule } from "@/components/ReminderSchedule";
 import { ReviewEditor, TimingChart } from "@/components/ReviewEditor";
 import { Badge, Button, Card, Empty, LinkButton, Loading, fmtDateTime } from "@/components/ui";
 import { calculateQuantity } from "@/lib/medicines/quantity";
@@ -78,6 +79,7 @@ export default function PrescriptionPage() {
               <p className="text-[11px] text-muted">{rx.confirmation!.doctorLabel} · fingerprint {rx.confirmation!.fingerprint} · demo confirmation, not a legally valid electronic signature.</p>
             </div>
           </Card>
+          <ReminderSchedule rx={rx} patient={patient} />
           <ConfirmedOutputs rx={rx} patient={patient} />
         </>
       )}

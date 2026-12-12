@@ -3,9 +3,10 @@ import type { Patient, Prescription } from "../types";
 import { DEMO_DOCTOR } from "../types";
 import { fingerprint } from "../validate";
 import { buildRevision, type PrescriptionRevision } from "./models";
+import { proposeSchedule, type MedicationSchedule } from "../schedule/engine";
 
 /** Synthetic demo dataset shared by the browser-local store and the cloud demo environment. */
-export function seedData(nowMs = Date.now()): { patients: Patient[]; prescriptions: Prescription[]; revisions: PrescriptionRevision[] } {
+export function seedData(nowMs = Date.now()): { patients: Patient[]; prescriptions: Prescription[]; revisions: PrescriptionRevision[]; schedules: MedicationSchedule[] } {
   const hoursAgo = (h: number) => new Date(nowMs - h * 3600_000).toISOString();
   const patients: Patient[] = [
     { id: "p-sunita", name: "Sunita Devi (Synthetic)", age: 42, sex: "F", language: "hi", phone: "+91 90000 00001", consent: true, communicationConsent: true, seeded: true, createdAt: hoursAgo(30), updatedAt: hoursAgo(30) },
@@ -30,5 +31,7 @@ export function seedData(nowMs = Date.now()): { patients: Patient[]; prescriptio
     confirmation: null, followUp: { status: "none", at: null }, revision: 0, seeded: true,
   };
   const revision = buildRevision(confirmed, { revision: 1, fingerprint: fp, confirmedAt: hoursAgo(3), doctorName: DEMO_DOCTOR.name, doctorLabel: DEMO_DOCTOR.label, idempotencyKey: null });
-  return { patients, prescriptions: [pending, confirmed], revisions: [revision] };
+  // The confirmed seed gets PENDING reminder proposals (no events until a doctor accepts them).
+  const schedules = revision.medicines.map((m) => proposeSchedule(revision, m, new Date(nowMs).toISOString()));
+  return { patients, prescriptions: [pending, confirmed], revisions: [revision], schedules };
 }

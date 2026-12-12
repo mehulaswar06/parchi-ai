@@ -1,6 +1,8 @@
 import type { Patient, Prescription } from "../../types";
 import type { DoseEvent, FollowUpAlert, PatientResponse, PrescriptionRevision } from "../models";
 import type { StorageBackend, Tx } from "../repository";
+import type { MedicationSchedule } from "../../schedule/engine";
+import type { DispatchAttempt } from "../../schedule/dispatch";
 
 /**
  * In-memory backend with the same transactional semantics as Firestore (serialised, all-or-nothing).
@@ -14,6 +16,8 @@ export class MemoryBackend implements StorageBackend {
   private doseEvents = new Map<string, DoseEvent>();
   private alerts = new Map<string, FollowUpAlert>();
   private responses = new Map<string, PatientResponse>();
+  private schedules = new Map<string, MedicationSchedule>();
+  private attempts = new Map<string, DispatchAttempt>();
   private seededAt: string | null = null;
   private lock: Promise<unknown> = Promise.resolve();
 
@@ -29,6 +33,12 @@ export class MemoryBackend implements StorageBackend {
         getRevisions: async (id) => [...this.revisions.values()].filter((r) => r.prescriptionId === id).map((r) => structuredClone(r)),
         getDoseEvents: async (id) => [...this.doseEvents.values()].filter((e) => e.prescriptionId === id).map((e) => structuredClone(e)),
         getOpenAlerts: async (id) => [...this.alerts.values()].filter((a) => a.prescriptionId === id && a.status === "open").map((a) => structuredClone(a)),
+        getSchedules: async (id) => [...this.schedules.values()].filter((s) => s.prescriptionId === id).map((s) => structuredClone(s)),
+        getSchedule: async (id) => c(this.schedules.get(id)),
+        getDoseEvent: async (id) => c(this.doseEvents.get(id)),
+        getDispatchAttempt: async (id) => c(this.attempts.get(id)),
+        putSchedule: (s) => writes.push(() => this.schedules.set(s.id, structuredClone(s))),
+        putDispatchAttempt: (a) => writes.push(() => this.attempts.set(a.id, structuredClone(a))),
         putPatient: (p) => writes.push(() => this.patients.set(p.id, structuredClone(p))),
         putPrescription: (rx) => writes.push(() => this.prescriptions.set(rx.id, structuredClone(rx))),
         putRevision: (r) => writes.push(() => this.revisions.set(r.id, structuredClone(r))),
@@ -49,10 +59,14 @@ export class MemoryBackend implements StorageBackend {
   async listRevisions() { return [...this.revisions.values()].map((r) => structuredClone(r)); }
   async listResponses(patientId: string) { return [...this.responses.values()].filter((r) => r.patientId === patientId).map((r) => structuredClone(r)); }
   async listAlerts(status?: FollowUpAlert["status"]) { return [...this.alerts.values()].filter((a) => !status || a.status === status).map((a) => structuredClone(a)); }
+  async listSchedules() { return [...this.schedules.values()].map((s) => structuredClone(s)); }
+  async listDoseEvents() { return [...this.doseEvents.values()].map((e) => structuredClone(e)); }
+  async listEventsBetween(from: string, to: string) { return [...this.doseEvents.values()].filter((e) => e.scheduledAt >= from && e.scheduledAt <= to).map((e) => structuredClone(e)); }
+  async listDispatchAttempts() { return [...this.attempts.values()].map((a) => structuredClone(a)); }
   async isSeeded() { return this.seededAt !== null; }
   async markSeeded(at: string) { this.seededAt = at; }
   async clear() {
-    for (const m of [this.patients, this.prescriptions, this.revisions, this.doseEvents, this.alerts, this.responses]) m.clear();
+    for (const m of [this.patients, this.prescriptions, this.revisions, this.doseEvents, this.alerts, this.responses, this.schedules, this.attempts] as Map<string, unknown>[]) m.clear();
     this.seededAt = null;
   }
 }

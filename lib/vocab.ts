@@ -30,6 +30,11 @@ export const FREQUENCIES: Frequency[] = [
   { code: "QID", label: "Four times a day (QID)", hi: "दिन में चार बार", mr: "दिवसातून चार वेळा", slots: null, patterns: [/(din\s+(mein|me)\s+)?(char|chaar|4)\s*(baar|bar|times)/i, /\bqid\b/i, /\bfour\s+times\b/i, /(दिन\s*में\s*)?(चार|4)\s*बार/] },
   { code: "BD2", label: "Twice a day (BD)", hi: "दिन में दो बार", mr: "दिवसातून दोनदा", slots: null, patterns: [/(din\s+(mein|me)\s+)?\b(do|2)\s*(baar|bar|times)/i, /\b(bd|bid|twice)\b/i, /\btwo\s+times\b/i, /(दिन\s*में\s*)?(दो|2)\s*बार/] },
   { code: "OD", label: "Once a day (OD)", hi: "दिन में एक बार", mr: "दिवसातून एकदा", slots: null, patterns: [/\b(ek|1)\s*(baar|bar)\s*(roz|rozana|daily)/i, /\b(roz|rozana|din\s+(mein|me))\s*(ek|1)\s*(baar|bar)/i, /\bonce\s+(a\s+)?daily\b|\bonce\s+a\s+day\b|\bod\b/i, /(दिन\s*में|रोज़?|रोजाना)\s*(एक|1)\s*बार|(एक|1)\s*बार\s*(रोज़?|रोजाना)/] },
+  { code: "OM", label: "Once a day — morning", hi: "सुबह एक बार", mr: "सकाळी एकदा", slots: ["morning"], patterns: [/\bsubah\b(?![\s-]*(aur\s+)?shaam)/i, /\b(in\s+the\s+)?morning\b(?!\s*(and|&)\s*evening)/i, /सुबह(?!\s*(और\s*)?शाम)/] },
+  // Explicit hourly intervals: the interval itself is preserved (never re-labelled as "twice/thrice a day").
+  { code: "Q6H", label: "Every 6 hours (interval)", hi: "हर 6 घंटे पर", mr: "दर 6 तासांनी", slots: null, patterns: [/\b(har|every)\s*(6|chhe|chhah|six)\s*(ghante|ghanta|hours?|hrs?)\b/i, /\bq6h\b/i, /हर\s*(6|छह|छः)\s*घंटे/] },
+  { code: "Q8H", label: "Every 8 hours (interval)", hi: "हर 8 घंटे पर", mr: "दर 8 तासांनी", slots: null, patterns: [/\b(har|every)\s*(8|aath|eight)\s*(ghante|ghanta|hours?|hrs?)\b/i, /\bq8h\b/i, /हर\s*(8|आठ)\s*घंटे/] },
+  { code: "Q12H", label: "Every 12 hours (interval)", hi: "हर 12 घंटे पर", mr: "दर 12 तासांनी", slots: null, patterns: [/\b(har|every)\s*(12|barah|twelve)\s*(ghante|ghanta|hours?|hrs?)\b/i, /\bq12h\b/i, /हर\s*(12|बारह)\s*घंटे/] },
   { code: "HS", label: "Once at night (HS)", hi: "रात को सोते समय", mr: "रात्री झोपताना", slots: ["night"], patterns: [/raat\s+ko\b(\s+sote\s+(samay|waqt))?(\s+ek\s+baar)?/i, /\b(hs|at\s+bedtime)\b/i, /रात\s*को(\s*सोते\s*समय)?/] },
   { code: "SOS", label: "Only when needed (SOS)", hi: "ज़रूरत होने पर ही", mr: "गरज असेल तेव्हाच", slots: null, patterns: [/zaru?rat\s+(ho|pade)\s*(to|tab)?/i, /\b(sos|as\s+needed|prn)\b/i, /(ज़रूरत|जरूरत)\s*(हो|पड़े)/] },
 ];

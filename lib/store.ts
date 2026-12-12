@@ -7,6 +7,8 @@ import { purgePatientAudio } from "./voice/patientAudio";
 import { backfillRevision, planAudioRef, planConfirm, planDraftPatch, planReopen, type Rejection } from "./data/approval";
 import { newId, type PrescriptionRevision } from "./data/models";
 import { seedData } from "./data/seed";
+import type { AcceptInput, MedicationSchedule, ScheduledDoseEvent } from "./schedule/engine";
+import { planAccept, planPropose, planSkip } from "./schedule/plan";
 
 /**
  * App data store with two EXPLICIT modes:
@@ -17,7 +19,7 @@ import { seedData } from "./data/seed";
  *
  * Both modes apply the same approval rules (lib/data/approval.ts). Synthetic data only; raw audio is never stored.
  */
-export interface DB { version: 2; patients: Patient[]; prescriptions: Prescription[]; revisions: PrescriptionRevision[] }
+export interface DB { version: 2; patients: Patient[]; prescriptions: Prescription[]; revisions: PrescriptionRevision[]; schedules: MedicationSchedule[]; doseEvents: ScheduledDoseEvent[] }
 
 export type DataPhase = "detecting" | "ready" | "locked";
 export interface DataState {
@@ -45,12 +47,12 @@ const now = () => new Date().toISOString();
 
 function seedDB(): DB {
   const s = seedData();
-  return { version: 2, ...s };
+  return { version: 2, ...s, doseEvents: [] };
 }
 
 /** v1 (pre-Round-3) data had no revisions: record each still-valid confirmation as revision 1. */
-function migrate(raw: { version?: number; patients: Patient[]; prescriptions: Prescription[]; revisions?: PrescriptionRevision[] }): DB {
-  if (raw.version === 2 && raw.revisions) return raw as DB;
+function migrate(raw: { version?: number; patients: Patient[]; prescriptions: Prescription[]; revisions?: PrescriptionRevision[]; schedules?: MedicationSchedule[]; doseEvents?: ScheduledDoseEvent[] }): DB {
+  if (raw.version === 2 && raw.revisions) return { ...(raw as DB), schedules: raw.schedules ?? [], doseEvents: raw.doseEvents ?? [] };
   const revisions: PrescriptionRevision[] = [];
   const prescriptions = raw.prescriptions.map((rx) => {
     const b = backfillRevision(rx);
@@ -58,7 +60,7 @@ function migrate(raw: { version?: number; patients: Patient[]; prescriptions: Pr
     revisions.push(b.revision);
     return b.rx;
   });
-  return { version: 2, patients: raw.patients, prescriptions, revisions };
+  return { version: 2, patients: raw.patients, prescriptions, revisions, schedules: [], doseEvents: [] };
 }
 
 function loadLocal(): DB {
@@ -134,9 +136,22 @@ function flush(rxId: string, keepalive = false): Promise<unknown> {
   const rx = cache?.prescriptions.find((r) => r.id === rxId);
   if (!rx) return chain;
   const body = { ...(d.draft && { draft: rx.draft }), acknowledged: rx.acknowledged, changes: rx.changes };
-  return enqueue(() => api<{ superseded: PrescriptionRevision[] }>("PATCH", `/prescriptions/${rxId}`, body, keepalive)).then((r) => { if (r.ok) mergeRevisions(r.data.superseded); });
+  return enqueue(() => api<Writes>("PATCH", `/prescriptions/${rxId}`, body, keepalive)).then((r) => { if (r.ok) mergeWrites(r.data); });
 }
 const flushAll = (keepalive = false) => Promise.all([...dirty.keys()].map((id) => flush(id, keepalive)));
+
+type Writes = { superseded?: PrescriptionRevision[]; schedules?: MedicationSchedule[]; doseEvents?: ScheduledDoseEvent[] };
+const upsert = <T extends { id: string }>(list: T[], items: T[] | undefined) => {
+  if (!items?.length) return list;
+  const ids = new Set(items.map((x) => x.id));
+  return [...list.filter((x) => !ids.has(x.id)), ...items];
+};
+/** Merge server-confirmed schedule/event writes into the cloud cache. */
+function mergeWrites(w: Writes) {
+  if (!cache) return;
+  mergeRevisions(w.superseded);
+  if (w.schedules?.length || w.doseEvents?.length) commit({ ...cache, schedules: upsert(cache.schedules, w.schedules), doseEvents: upsert(cache.doseEvents, w.doseEvents) });
+}
 
 function mergeRevisions(revs: PrescriptionRevision[] | undefined) {
   if (!cache || !revs?.length) return;
@@ -148,7 +163,7 @@ function replaceRx(rx: Prescription) {
   commit({ ...cache, prescriptions: cache.prescriptions.map((r) => (r.id === rx.id ? rx : r)) });
 }
 
-type Snapshot = { environment: string; patients: Patient[]; prescriptions: Prescription[]; revisions: PrescriptionRevision[] };
+type Snapshot = { environment: string; patients: Patient[]; prescriptions: Prescription[]; revisions: PrescriptionRevision[]; schedules: MedicationSchedule[]; doseEvents: ScheduledDoseEvent[] };
 async function loadCloud(): Promise<boolean> {
   const r = await api<Snapshot>("GET", "/snapshot");
   if (!r.ok) {
@@ -157,7 +172,7 @@ async function loadCloud(): Promise<boolean> {
   }
   dirty.forEach((d) => d.timer && clearTimeout(d.timer));
   dirty.clear();
-  cache = { version: 2, patients: r.data.patients, prescriptions: r.data.prescriptions, revisions: r.data.revisions };
+  cache = { version: 2, patients: r.data.patients, prescriptions: r.data.prescriptions, revisions: r.data.revisions, schedules: r.data.schedules ?? [], doseEvents: r.data.doseEvents ?? [] };
   setState({ mode: "cloud", phase: "ready", environment: r.data.environment });
   return true;
 }
@@ -224,6 +239,11 @@ export const dataMode = {
 
 const db = () => cache ?? (state.mode === "local" ? (cache = loadLocal()) : (() => { throw new Error("Data is not loaded yet."); })());
 const revisionsOf = (d: DB, rxId: string) => d.revisions.filter((r) => r.prescriptionId === rxId);
+const schedulesOf = (d: DB, rxId: string) => d.schedules.filter((s) => s.prescriptionId === rxId);
+const eventsOf = (d: DB, rxId: string) => d.doseEvents.filter((e) => e.prescriptionId === rxId);
+/** Apply a planner's writes to the local DB (browser-only mode, and optimistic cloud updates). */
+const applyWrites = (d: DB, w: { revisions?: PrescriptionRevision[]; schedules?: MedicationSchedule[]; doseEvents?: ScheduledDoseEvent[] }): DB =>
+  ({ ...d, revisions: upsert(d.revisions, w.revisions), schedules: upsert(d.schedules, w.schedules), doseEvents: upsert(d.doseEvents, w.doseEvents) });
 const applyRevisions = (d: DB, revs: PrescriptionRevision[]) => {
   const ids = new Set(revs.map((r) => r.id));
   return [...d.revisions.filter((r) => !ids.has(r.id)), ...revs];
@@ -267,9 +287,9 @@ export const actions = {
     const rx = d.prescriptions.find((r) => r.id === id);
     if (!rx) return;
     const changes = change ? [...rx.changes, { ...change, id: newId("c").slice(2, 14), at: now(), seen: false }] : rx.changes;
-    const plan = planDraftPatch(rx, revisionsOf(d, id), [], { draft: fn(structuredClone(rx.draft)), changes }, now());
+    const plan = planDraftPatch(rx, revisionsOf(d, id), eventsOf(d, id), { draft: fn(structuredClone(rx.draft)), changes }, now(), schedulesOf(d, id));
     if (!plan.ok) return;
-    commit({ ...d, prescriptions: d.prescriptions.map((r) => (r.id === id ? plan.rx : r)), revisions: applyRevisions(d, plan.writes.revisions) });
+    commit({ ...applyWrites(d, plan.writes), prescriptions: d.prescriptions.map((r) => (r.id === id ? plan.rx : r)) });
     scheduleSave(id, true);
   },
 
@@ -287,16 +307,17 @@ export const actions = {
     if (!rx) return { ok: false, code: "not_found", message: "Prescription not found." };
     const req = { expectedFingerprint: fingerprint(rx.draft), idempotencyKey: newId("k").slice(2) };
     if (state.mode === "local") {
-      const plan = planConfirm(rx, revisionsOf(d, id), [], req, now());
+      const plan = planConfirm(rx, revisionsOf(d, id), eventsOf(d, id), req, now(), schedulesOf(d, id));
       if (!plan.ok) return fail(plan);
-      if (plan.writes.rx) commit({ ...d, prescriptions: d.prescriptions.map((r) => (r.id === id ? plan.writes.rx! : r)), revisions: applyRevisions(d, plan.writes.revisions) });
+      if (plan.writes.rx) commit({ ...applyWrites(d, plan.writes), prescriptions: d.prescriptions.map((r) => (r.id === id ? plan.writes.rx! : r)) });
       return { ok: true };
     }
     await flush(id);
-    const r = await enqueue(() => api<{ prescription: Prescription; revision: PrescriptionRevision; superseded: PrescriptionRevision[] }>("POST", `/prescriptions/${id}/confirm`, req));
+    const r = await enqueue(() => api<{ prescription: Prescription; revision: PrescriptionRevision } & Writes>("POST", `/prescriptions/${id}/confirm`, req));
     if (!r.ok) return fail(r);
     replaceRx(r.data.prescription);
-    mergeRevisions([...r.data.superseded, r.data.revision]);
+    mergeRevisions([...(r.data.superseded ?? []), r.data.revision]);
+    mergeWrites({ schedules: r.data.schedules, doseEvents: r.data.doseEvents });
     setState({ syncError: null });
     return { ok: true };
   },
@@ -305,10 +326,59 @@ export const actions = {
   reopen(id: string) {
     void purgePatientAudio(id);
     const d = db();
-    const plan = planReopen(d.prescriptions.find((r) => r.id === id) ?? null, revisionsOf(d, id), [], now());
+    const plan = planReopen(d.prescriptions.find((r) => r.id === id) ?? null, revisionsOf(d, id), eventsOf(d, id), now(), schedulesOf(d, id));
     if (!plan.ok) return;
-    commit({ ...d, prescriptions: d.prescriptions.map((r) => (r.id === id ? plan.rx : r)), revisions: applyRevisions(d, plan.writes.revisions) });
-    if (state.mode === "cloud") void enqueue(() => api<{ superseded: PrescriptionRevision[] }>("POST", `/prescriptions/${id}/reopen`)).then((r) => r.ok && mergeRevisions(r.data.superseded));
+    commit({ ...applyWrites(d, plan.writes), prescriptions: d.prescriptions.map((r) => (r.id === id ? plan.rx : r)) });
+    if (state.mode === "cloud") void enqueue(() => api<Writes>("POST", `/prescriptions/${id}/reopen`)).then((r) => r.ok && mergeWrites(r.data));
+  },
+
+  // ---------------------------------------------------------------- reminder schedules (Step 3)
+
+  /** Create pending schedules for a confirmed prescription that has none yet (e.g. confirmed before Step 3). */
+  async proposeSchedules(rxId: string): Promise<ActionResult> {
+    const d = db();
+    if (state.mode === "local") {
+      const p = planPropose(d.prescriptions.find((r) => r.id === rxId) ?? null, revisionsOf(d, rxId), schedulesOf(d, rxId), now());
+      if (!p.ok) return fail(p);
+      commit(applyWrites(d, { schedules: p.schedules }));
+      return { ok: true };
+    }
+    const r = await enqueue(() => api<{ schedules: MedicationSchedule[] }>("POST", `/prescriptions/${rxId}/schedules`));
+    if (!r.ok) return fail(r);
+    mergeWrites({ schedules: r.data.schedules });
+    return { ok: true };
+  },
+
+  /** Accept the proposed reminder windows (or adjusted times / start date / first-dose anchor). Idempotent. */
+  async acceptSchedule(scheduleId: string, input: AcceptInput = {}): Promise<ActionResult> {
+    const d = db();
+    const sch = d.schedules.find((s) => s.id === scheduleId) ?? null;
+    if (state.mode === "local") {
+      const p = planAccept(sch, sch ? d.prescriptions.find((r) => r.id === sch.prescriptionId) ?? null : null, sch ? revisionsOf(d, sch.prescriptionId) : [], sch ? eventsOf(d, sch.prescriptionId) : [], input, now());
+      if (!p.ok) return fail(p);
+      commit(applyWrites(d, { schedules: p.schedules, doseEvents: p.events }));
+      return { ok: true };
+    }
+    const r = await enqueue(() => api<{ schedule: MedicationSchedule; events: ScheduledDoseEvent[] }>("POST", `/schedules/${scheduleId}/accept`, input));
+    if (!r.ok) return fail(r);
+    mergeWrites({ schedules: [r.data.schedule], doseEvents: r.data.events });
+    return { ok: true };
+  },
+
+  /** Skip reminders for one medicine (the prescription stays approved). */
+  async skipSchedule(scheduleId: string): Promise<ActionResult> {
+    const d = db();
+    const sch = d.schedules.find((s) => s.id === scheduleId) ?? null;
+    if (state.mode === "local") {
+      const p = planSkip(sch, sch ? eventsOf(d, sch.prescriptionId) : [], now());
+      if (!p.ok) return fail(p);
+      commit(applyWrites(d, { schedules: p.schedules, doseEvents: p.events }));
+      return { ok: true };
+    }
+    const r = await enqueue(() => api<{ schedule: MedicationSchedule; events: ScheduledDoseEvent[] }>("POST", `/schedules/${scheduleId}/skip`));
+    if (!r.ok) return fail(r);
+    mergeWrites({ schedules: [r.data.schedule], doseEvents: r.data.events });
+    return { ok: true };
   },
 
   setFollowUp(id: string, status: Prescription["followUp"]["status"]) {
@@ -341,7 +411,7 @@ export const actions = {
   resetDemo() {
     if (state.mode === "local") return commit(seedDB());
     void enqueue(() => api<Snapshot>("POST", "/reset")).then((r) => {
-      if (r.ok) commit({ version: 2, patients: r.data.patients, prescriptions: r.data.prescriptions, revisions: r.data.revisions });
+      if (r.ok) commit({ version: 2, patients: r.data.patients, prescriptions: r.data.prescriptions, revisions: r.data.revisions, schedules: r.data.schedules ?? [], doseEvents: r.data.doseEvents ?? [] });
     });
   },
 };

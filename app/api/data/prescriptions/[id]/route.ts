@@ -14,7 +14,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
     const b = await body(req, DraftPatchSchema);
     if (!b.ok) return b.error;
     const r = await repos.prescriptions.patchDraft(id, b.data);
-    return r.ok ? json({ prescription: r.rx, superseded: r.writes.revisions }) : reject(r);
+    return r.ok ? json({ prescription: r.rx, superseded: r.writes.revisions, schedules: r.writes.schedules, doseEvents: r.writes.doseEvents }) : reject(r);
   });
 }
 

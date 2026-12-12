@@ -28,6 +28,8 @@ jobs:
         run: npm run test:medicine
       - name: Dosage-form recognition tests
         run: npm run test:form
+      - name: Medication scheduling tests
+        run: npm run test:schedule
       - name: TypeScript
         run: npx tsc --noEmit
       - name: Production build (no API keys)

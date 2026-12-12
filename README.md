@@ -171,6 +171,27 @@ Credentials are **Application Default Credentials** only: the Cloud Run service 
 
 **Quantity** (`lib/medicines/quantity.ts`): exact fractions, never rounded — `units per dose × doses/day × days`, or the sum of slot quantities for patterns like `1-0-1`. No total for PRN, tapering, irregular or unknown schedules, missing dose/duration, or liquids/sachets. Part-tablets are flagged for splitting/dispensing review. Totals are shown on the review screen, the confirmed view and the PDF, and are stored in the immutable revision snapshot.
 
+## Medication reminder scheduling (Round 3 step 3)
+
+When a prescription is confirmed, Parchi **proposes** one reminder schedule per medicine from the approved revision snapshot (never from the editable draft). Nothing is scheduled until the doctor accepts it (**Enable reminders** / **Enable all suggested reminders**), and the times are *communication* windows only — dose, frequency, duration and food instructions are unchanged.
+
+| Approved frequency | Suggested reminders (Asia/Kolkata, editable) |
+|---|---|
+| Once a day | 8:00 AM |
+| "Subah" (morning) | 8:00 AM |
+| Night (HS, "raat ko") | 9:00 PM |
+| Morning & evening ("subah shaam") | 8:00 AM, 7:00 PM |
+| Twice a day (no periods) | 8:00 AM, 8:00 PM — *not* every 12 hours |
+| Three times a day (no periods) | 8:00 AM, 2:00 PM, 8:00 PM — *not* every 8 hours |
+| Slot pattern (1-0-2, 1-1-1, 1-0-0-1) | 8 AM / 2 PM / 7 PM (/ 9 PM); one reminder per **non-zero** slot with its own quantity |
+| Every 6 / 8 / 12 hours (explicit) | interval kept exactly; the doctor enters the first-dose time |
+| Four times a day | no default — the doctor enters the times |
+| SOS / PRN, tapering, unknown frequency, missing dose / duration, dose–form conflict | **not scheduled** (reason shown; prescription stays approved) |
+
+Each accepted schedule generates deterministic dose events (UTC `scheduledAt`, local date/time, units per administration, approved-instruction reference). Editing a reminder time cancels only **future** events and creates new ones; re-sending the same request writes nothing (deterministic ids, transactional). Editing or reopening an approved prescription supersedes its schedules and their future events (past events are kept); new schedules come only from the newly confirmed revision.
+
+`POST /api/worker/dispatch-due` (Bearer `PARCHI_WORKER_TOKEN`, Firestore mode) is the provider-neutral due-event processor for a future scheduled job: it checks that the event is still scheduled and within its window, the schedule is accepted and active, the revision is current, and the patient has communication consent, then records one **prepared** dispatch attempt with a reference-only payload. It sends nothing, never marks a reminder delivered and never marks a dose taken.
+
 ## Judge demo (≈ 3 minutes, keyless)
 
 1. Open the **landing page** and scroll the six-step journey (≈30 s), then click **Experience Parchi** → the **dashboard** opens (3 synthetic patients, stats, worklist). Click **New Prescription**.
@@ -180,7 +201,7 @@ Credentials are **Application Default Credentials** only: the Cloud Run service 
 5. Click the **1 tablet** chip for both medicines, then **Confirm match** in each medicine's verification panel (see the source and the calculated total).
 6. In **Correct by voice or text** click **Try sample correction** → preview *Azithromycin · Duration 3 days → 5 days* → **Apply change**. Only that cell changes, with a before/after highlight.
 7. Tick the review checkbox → **Doctor Confirm & Sign**.
-8. See the **A5 PDF** (download/print), the **Patient Audio Instructions** script in Hindi/Marathi, and **Preview WhatsApp message** (*not sent*).
+8. In **Medication reminders**, click **Enable reminders** (suggested 8:00 AM / 8:00 PM etc. — no time entry needed). See the **A5 PDF** (download/print), the **Patient Audio Instructions** script in Hindi/Marathi, and **Preview WhatsApp message** (*not sent*).
 9. Go to **Follow-ups → Simulate Follow-up → press 2** → the patient moves to **Needs Attention** (no call placed).
 10. Optional: on the confirmed prescription click **Edit (needs reconfirmation)** — the confirmation, PDF and audio disappear until it is signed again.
 
@@ -193,6 +214,7 @@ npm run test:parser     # parser, Devanagari, Gemini post-processing, correction
 npm run test:data       # repository contract + approval/revision rules (in-memory, offline)
 npm run test:medicine   # registry provenance, matching, dose extraction & quantity arithmetic (offline)
 npm run test:form       # dosage-form recognition, provenance, clarification & form corrections (offline)
+npm run test:schedule   # reminder scheduling engine, idempotency, revisions & due-event processing (offline; +Firestore with PARCHI_TEST_FIRESTORE=1)
 npx tsc --noEmit
 npm run build
 # live provider checks against a running server (need keys):

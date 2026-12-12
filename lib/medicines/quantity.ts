@@ -91,13 +91,14 @@ export function formatDose(qty: Frac, unit: UnitType): string {
 // ------------------------------------------------------------------ schedule (frequency)
 
 export type Schedule =
-  | { kind: "fixed"; dosesPerDay: number; label: string }
+  | { kind: "fixed"; dosesPerDay: number; label: string; /** Set only for an explicitly dictated hourly interval. */ intervalHours?: number }
   | { kind: "slots"; slots: Frac[]; pattern: string; label: string }
   | { kind: "prn"; label: string }
   | { kind: "irregular"; label: string }
   | { kind: "unknown"; label: string | null };
 
-const DOSES_PER_DAY: Record<string, number> = { OD: 1, HS: 1, BD: 2, BD2: 2, TDS: 3, QID: 4 };
+const DOSES_PER_DAY: Record<string, number> = { OD: 1, OM: 1, HS: 1, BD: 2, BD2: 2, TDS: 3, QID: 4 };
+const INTERVAL_HOURS: Record<string, number> = { Q6H: 6, Q8H: 8, Q12H: 12 };
 const SLOT_TOKEN = "(?:\\d+(?:\\.\\d+)?|\\d*[½¼¾])";
 export const SLOT_PATTERN_RE = new RegExp(`(?<![\\d/.-])(${SLOT_TOKEN})\\s*-\\s*(${SLOT_TOKEN})\\s*-\\s*(${SLOT_TOKEN})(?:\\s*-\\s*(${SLOT_TOKEN}))?(?![\\d/.-])`);
 const SLOT_NAMES = { 3: "morning–afternoon–night", 4: "morning–afternoon–evening–night" } as const;
@@ -118,6 +119,8 @@ export function parseSchedule(frequency: string | null | undefined): Schedule {
   const known = FREQUENCIES.find((f) => f.label === label);
   if (known) {
     if (known.code === "SOS") return { kind: "prn", label };
+    const ih = INTERVAL_HOURS[known.code];
+    if (ih) return { kind: "fixed", dosesPerDay: 24 / ih, label, intervalHours: ih };
     const dpd = DOSES_PER_DAY[known.code];
     return dpd ? { kind: "fixed", dosesPerDay: dpd, label } : { kind: "unknown", label };
   }

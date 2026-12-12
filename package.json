@@ -10,7 +10,8 @@
     "test:parser": "tsx --tsconfig tsconfig.json scripts/parser-check.ts",
     "test:data": "tsx --conditions=react-server --tsconfig tsconfig.json scripts/data-check.ts",
     "test:medicine": "tsx --tsconfig tsconfig.json scripts/medicine-check.ts",
-    "test:form": "tsx --tsconfig tsconfig.json scripts/form-check.ts"
+    "test:form": "tsx --tsconfig tsconfig.json scripts/form-check.ts",
+    "test:schedule": "tsx --conditions=react-server --tsconfig tsconfig.json scripts/schedule-check.ts"
   },
   "dependencies": {
     "@google-cloud/firestore": "^9.4.1",

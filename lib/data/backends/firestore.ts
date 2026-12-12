@@ -3,6 +3,8 @@ import { Firestore, type DocumentReference, type Transaction } from "@google-clo
 import type { Patient, Prescription } from "../../types";
 import type { DoseEvent, FollowUpAlert, PatientResponse, PrescriptionRevision } from "../models";
 import type { StorageBackend, Tx } from "../repository";
+import type { MedicationSchedule } from "../../schedule/engine";
+import type { DispatchAttempt } from "../../schedule/dispatch";
 
 /**
  * Firestore (Native mode) backend — server-side only.
@@ -25,7 +27,7 @@ export function firestoreClient(projectId: string, databaseId: string): Firestor
   return client;
 }
 
-type Col = "patients" | "prescriptions" | "prescriptionRevisions" | "doseEvents" | "patientResponses" | "followUpAlerts";
+type Col = "patients" | "prescriptions" | "prescriptionRevisions" | "doseEvents" | "patientResponses" | "followUpAlerts" | "medicationSchedules" | "dispatchAttempts";
 
 export class FirestoreBackend implements StorageBackend {
   readonly mode = "firestore" as const;
@@ -48,6 +50,12 @@ export class FirestoreBackend implements StorageBackend {
         getRevisions: (id) => many<PrescriptionRevision>(this.col("prescriptionRevisions").where("prescriptionId", "==", id)),
         getDoseEvents: (id) => many<DoseEvent>(this.col("doseEvents").where("prescriptionId", "==", id)),
         getOpenAlerts: (id) => many<FollowUpAlert>(this.col("followUpAlerts").where("prescriptionId", "==", id).where("status", "==", "open")),
+        getSchedules: (id) => many<MedicationSchedule>(this.col("medicationSchedules").where("prescriptionId", "==", id)),
+        getSchedule: (id) => one<MedicationSchedule>("medicationSchedules", id),
+        getDoseEvent: (id) => one<DoseEvent>("doseEvents", id),
+        getDispatchAttempt: (id) => one<DispatchAttempt>("dispatchAttempts", id),
+        putSchedule: (x) => put("medicationSchedules", x.id, x),
+        putDispatchAttempt: (a) => put("dispatchAttempts", a.id, a),
         putPatient: (p) => put("patients", p.id, p),
         putPrescription: (rx) => put("prescriptions", rx.id, rx),
         putRevision: (r) => put("prescriptionRevisions", r.id, r),
@@ -72,6 +80,11 @@ export class FirestoreBackend implements StorageBackend {
     return this.all<FollowUpAlert>(status ? c.where("status", "==", status) : c);
   }
 
+  listSchedules() { return this.all<MedicationSchedule>(this.col("medicationSchedules")); }
+  listDoseEvents() { return this.all<DoseEvent>(this.col("doseEvents")); }
+  /** Single-field range on scheduledAt (no composite index needed); status is filtered by the caller. */
+  listEventsBetween(from: string, to: string) { return this.all<DoseEvent>(this.col("doseEvents").where("scheduledAt", ">=", from).where("scheduledAt", "<=", to)); }
+  listDispatchAttempts() { return this.all<DispatchAttempt>(this.col("dispatchAttempts")); }
   async isSeeded() { const s = await this.root.get(); return s.exists && !!s.get("seededAt"); }
   async markSeeded(at: string) { await this.root.set({ synthetic: true, seededAt: at, environment: this.environment }, { merge: true }); }
   async clear() { await this.db.recursiveDelete(this.root); }

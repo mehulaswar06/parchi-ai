@@ -11,6 +11,6 @@ export async function POST(req: Request, { params }: Ctx) {
     const id = await routeId(params);
     if (!id) return badId();
     const r = await repos.prescriptions.reopen(id);
-    return r.ok ? json({ prescription: r.rx, superseded: r.writes.revisions }) : reject(r);
+    return r.ok ? json({ prescription: r.rx, superseded: r.writes.revisions, schedules: r.writes.schedules, doseEvents: r.writes.doseEvents }) : reject(r);
   });
 }

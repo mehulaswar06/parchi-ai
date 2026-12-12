@@ -147,7 +147,8 @@ export function parseMedicineSegment(segment: string, spokenName: string): Draft
   else if (exactCand?.brandId) name = brand!.name;
   else name = spokenName[0].toUpperCase() + spokenName.slice(1);
 
-  let dose = detectDose(s.rest);
+  // The digits of a slot pattern ("1-0-2 goli") are per-slot quantities, never a separate "2 goli" dose.
+  let dose = detectDose(s.rest.replace(SLOT_PATTERN_RE, " "));
   const badDose = !dose ? implausibleDose(afterName) : null;
   if (badDose) clarify.push({ field: "dose", literal: badDose, reason: "A number this large next to a unit is the strength, not a count. Enter the units per dose" });
   const month = MONTH_RE.exec(s.rest);

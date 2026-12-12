@@ -152,6 +152,37 @@ export interface PatientResponse {
   response: PatientResponseValue;
   responseChannel: ResponseChannel;
   respondedAt: string;
+  /** Provider message that carried the reply (idempotency + audit), when it came from a messaging channel. */
+  providerMessageId?: string;
+  intent?: "TAKEN" | "NOT_YET" | "NEED_HELP";
+  synthetic: true;
+}
+
+/**
+ * Minimal, verified record of one webhook notification (inbound message or delivery-status transition).
+ * Never stores message text or phone numbers; adherence lives in PatientResponse, delivery in providerStatus.
+ */
+export interface ChannelEvent {
+  id: string; // "wa_msg_<providerMessageId>" | "wa_st_<providerMessageId>_<status>" — deterministic => idempotent
+  provider: "whatsapp";
+  providerMessageId: string;
+  eventType: "inbound_message" | "message_status";
+  messageType: string | null;
+  providerStatus: string | null; // sent | delivered | read | failed — delivery only, never adherence
+  senderHash: string | null; // keyed hash of the phone number
+  patientId: string | null;
+  doseEventId: string | null;
+  prescriptionId: string | null;
+  prescriptionRevision: number | null;
+  intent: "TAKEN" | "NOT_YET" | "NEED_HELP" | "UNKNOWN" | null;
+  processingStatus:
+    | "response_recorded" | "unmatched" | "needs_clarification" | "unsupported_message_type"
+    | "rejected_invalid_reference" | "rejected_wrong_patient" | "rejected_no_consent" | "rejected_superseded" | "status_recorded";
+  responseId: string | null;
+  alertId: string | null;
+  errorCodes: number[];
+  providerTimestamp: string | null;
+  receivedAt: string;
   synthetic: true;
 }
 

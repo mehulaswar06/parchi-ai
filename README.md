@@ -192,6 +192,19 @@ Each accepted schedule generates deterministic dose events (UTC `scheduledAt`, l
 
 `POST /api/worker/dispatch-due` (Bearer `PARCHI_WORKER_TOKEN`, Firestore mode) is the provider-neutral due-event processor for a future scheduled job: it checks that the event is still scheduled and within its window, the schedule is accepted and active, the revision is current, and the patient has communication consent, then records one **prepared** dispatch attempt with a reference-only payload. It sends nothing, never marks a reminder delivered and never marks a dose taken.
 
+## Meta WhatsApp webhook
+
+`GET|POST /api/webhooks/whatsapp`, deployed as its own Cloud Run service (`PARCHI_SERVICE_ROLE=whatsapp-webhook`). On that service `proxy.ts` returns 404 for every other route.
+
+- **GET:** Meta's verification handshake. Echoes `hub.challenge` (text/plain) only for `hub.mode=subscribe` and the matching `WHATSAPP_VERIFY_TOKEN`; otherwise 403.
+- **POST:** the `X-Hub-Signature-256` HMAC over the **raw body** with `META_APP_SECRET` is verified (constant time) before any parsing, with a 256 KB limit and a strict envelope check. Each message or status transition is recorded once in a transaction keyed by its provider ID, so Meta retries are no-ops. On a storage failure it returns 503 so Meta retries.
+- **Replies:** classified by the canonical `lib/responses/intent.ts` (TAKEN / NOT_YET / NEED_HELP / UNKNOWN) and recorded as a `PatientResponse` only when authorised:
+  - **interactive buttons** carry a signed reference to one dose event of the *current* approved revision, whose consented patient's registered number must match the sender;
+  - **free text** is linked only when exactly one valid reminder was prepared for that patient recently.
+  - Everything else is stored as unmatched / needs clarification. UNKNOWN is never turned into taken or missed.
+- **Statuses:** sent / delivered / read / failed are stored separately and never change adherence.
+- **Privacy:** no message text or phone numbers are stored or logged (only a keyed hash).
+
 ## Judge demo (≈ 3 minutes, keyless)
 
 1. Open the **landing page** and scroll the six-step journey (≈30 s), then click **Experience Parchi** → the **dashboard** opens (3 synthetic patients, stats, worklist). Click **New Prescription**.
@@ -214,6 +227,7 @@ npm run test:parser     # parser, Devanagari, Gemini post-processing, correction
 npm run test:data       # repository contract + approval/revision rules (in-memory, offline)
 npm run test:medicine   # registry provenance, matching, dose extraction & quantity arithmetic (offline)
 npm run test:form       # dosage-form recognition, provenance, clarification & form corrections (offline)
+npm run test:webhook    # Meta webhook: verification, signatures, intents, linking, idempotency (offline; +Firestore)
 npm run test:schedule   # reminder scheduling engine, idempotency, revisions & due-event processing (offline; +Firestore with PARCHI_TEST_FIRESTORE=1)
 npx tsc --noEmit
 npm run build

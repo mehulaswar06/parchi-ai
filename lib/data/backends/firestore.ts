@@ -1,7 +1,7 @@
 import "server-only";
 import { Firestore, type DocumentReference, type Transaction } from "@google-cloud/firestore";
 import type { Patient, Prescription } from "../../types";
-import type { DoseEvent, FollowUpAlert, PatientResponse, PrescriptionRevision } from "../models";
+import type { ChannelEvent, DoseEvent, FollowUpAlert, PatientResponse, PrescriptionRevision } from "../models";
 import type { StorageBackend, Tx } from "../repository";
 import type { MedicationSchedule } from "../../schedule/engine";
 import type { DispatchAttempt } from "../../schedule/dispatch";
@@ -27,7 +27,7 @@ export function firestoreClient(projectId: string, databaseId: string): Firestor
   return client;
 }
 
-type Col = "patients" | "prescriptions" | "prescriptionRevisions" | "doseEvents" | "patientResponses" | "followUpAlerts" | "medicationSchedules" | "dispatchAttempts";
+type Col = "patients" | "prescriptions" | "prescriptionRevisions" | "doseEvents" | "patientResponses" | "followUpAlerts" | "medicationSchedules" | "dispatchAttempts" | "channelEvents";
 
 export class FirestoreBackend implements StorageBackend {
   readonly mode = "firestore" as const;
@@ -56,6 +56,8 @@ export class FirestoreBackend implements StorageBackend {
         getDispatchAttempt: (id) => one<DispatchAttempt>("dispatchAttempts", id),
         putSchedule: (x) => put("medicationSchedules", x.id, x),
         putDispatchAttempt: (a) => put("dispatchAttempts", a.id, a),
+        getChannelEvent: (id) => one<ChannelEvent>("channelEvents", id),
+        putChannelEvent: (e) => put("channelEvents", e.id, e),
         putPatient: (p) => put("patients", p.id, p),
         putPrescription: (rx) => put("prescriptions", rx.id, rx),
         putRevision: (r) => put("prescriptionRevisions", r.id, r),
@@ -85,6 +87,7 @@ export class FirestoreBackend implements StorageBackend {
   /** Single-field range on scheduledAt (no composite index needed); status is filtered by the caller. */
   listEventsBetween(from: string, to: string) { return this.all<DoseEvent>(this.col("doseEvents").where("scheduledAt", ">=", from).where("scheduledAt", "<=", to)); }
   listDispatchAttempts() { return this.all<DispatchAttempt>(this.col("dispatchAttempts")); }
+  listChannelEvents() { return this.all<ChannelEvent>(this.col("channelEvents")); }
   async isSeeded() { const s = await this.root.get(); return s.exists && !!s.get("seededAt"); }
   async markSeeded(at: string) { await this.root.set({ synthetic: true, seededAt: at, environment: this.environment }, { merge: true }); }
   async clear() { await this.db.recursiveDelete(this.root); }

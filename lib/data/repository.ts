@@ -12,6 +12,7 @@ import {
   type AudioRefInput,
   type ConfirmRequest,
   type DraftPatch,
+  type ChannelEvent,
 } from "./models";
 import { planAudioRef, planConfirm, planDraftPatch, planReopen, notFound, type ConfirmPlan, type Rejection } from "./approval";
 import { seedData } from "./seed";
@@ -44,6 +45,8 @@ export interface Tx {
   getDispatchAttempt(id: string): Promise<DispatchAttempt | null>;
   putSchedule(s: MedicationSchedule): void;
   putDispatchAttempt(a: DispatchAttempt): void;
+  getChannelEvent(id: string): Promise<ChannelEvent | null>;
+  putChannelEvent(e: ChannelEvent): void;
   putPatient(p: Patient): void;
   putPrescription(rx: Prescription): void;
   putRevision(r: PrescriptionRevision): void;
@@ -66,6 +69,7 @@ export interface StorageBackend {
   /** Events with fromIso <= scheduledAt <= toIso (any status; callers filter). */
   listEventsBetween(fromIso: string, toIso: string): Promise<DoseEvent[]>;
   listDispatchAttempts(): Promise<DispatchAttempt[]>;
+  listChannelEvents(): Promise<ChannelEvent[]>;
   isSeeded(): Promise<boolean>;
   markSeeded(at: string): Promise<void>;
   /** Delete every record in this environment (synthetic demo environments only). */

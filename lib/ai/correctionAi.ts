@@ -1,11 +1,14 @@
 import { z } from "zod";
 import { lookupExact } from "../catalog";
+import { slotLabel } from "../medicines/quantity";
+import { COUNTABLE_FORMS, DOSAGE_FORMS, formFromDose } from "../medicines/form";
+import type { DraftMedicine } from "../types";
 import type { CorrectionResult } from "../correction";
 import type { DraftState } from "../types";
 import { FREQUENCIES, TIMINGS, toNumber } from "../vocab";
 
 /** What Gemini returns for a spoken correction. Exactly one field of one line, or a clarification. */
-export const CORRECTION_FIELDS = ["name", "strength", "dose", "frequency", "timing", "duration_days", "follow_up_days"] as const;
+export const CORRECTION_FIELDS = ["name", "strength", "dose", "dosage_form", "frequency", "timing", "duration_days", "follow_up_days"] as const;
 
 export const AiCorrectionSchema = z.object({
   status: z.enum(["change", "clarify", "no_change_found"]),
@@ -20,12 +23,12 @@ export type AiCorrection = z.infer<typeof AiCorrectionSchema>;
 
 /** The only draft data sent to Gemini: medicine lines + follow-up. No patient details. */
 export const correctionContext = (d: DraftState) => ({
-  medicines: d.medicines.map(({ id, name, strength, dose, frequency, timing, duration_days }) => ({ id, name, strength, dose, frequency, timing, duration_days })),
+  medicines: d.medicines.map(({ id, name, strength, dose, dosageForm, frequency, timing, duration_days }) => ({ id, name, strength, dose, dosage_form: dosageForm ?? null, frequency, timing, duration_days })),
   follow_up_days: d.follow_up_days,
 });
 
 const LABEL: Record<(typeof CORRECTION_FIELDS)[number], string> = {
-  name: "Medicine name", strength: "Strength", dose: "Prescribed dose", frequency: "Frequency", timing: "Food timing", duration_days: "Duration", follow_up_days: "Follow-up",
+  name: "Medicine name", strength: "Strength", dose: "Units per dose", dosage_form: "Dosage form", frequency: "Frequency", timing: "Food timing", duration_days: "Duration", follow_up_days: "Follow-up",
 };
 const norm = (s: string) => s.normalize("NFC").toLowerCase().replace(/[\s.,;:!?।'"“”‘’()-]+/g, " ").trim();
 const fmt = (v: unknown, field: string) => (v === null || v === undefined || v === "" ? "—" : field === "duration_days" || field === "follow_up_days" ? `${v} days` : String(v));
@@ -55,7 +58,7 @@ export function resolveAiCorrection(raw: unknown, d: DraftState, transcript: str
   const med = field === "follow_up_days" ? null : d.medicines.find((m) => m.id === c.medicine_id);
   if (field !== "follow_up_days" && !med)
     return { ...base, ok: false, clarify: true, error: "Which medicine should change? The correction did not clearly match one line in the draft." };
-  const current = field === "follow_up_days" ? d.follow_up_days : med![field];
+  const current = field === "follow_up_days" ? d.follow_up_days : field === "dosage_form" ? med!.dosageForm ?? null : med![field];
   const medName = med?.name ?? "Follow-up";
 
   let value: string | number | null;
@@ -70,9 +73,9 @@ export function resolveAiCorrection(raw: unknown, d: DraftState, transcript: str
       break;
     }
     case "frequency": {
-      const f = FREQUENCIES.find((x) => x.label === c.new_value);
+      const f = FREQUENCIES.find((x) => x.label === c.new_value)?.label ?? (c.new_value ? slotLabel(c.new_value) : null);
       if (!f) return { ...base, ok: false, clarify: true, error: `The new frequency for ${medName} was not one of the standard options. Please say it again (e.g. "din mein ek baar").` };
-      value = f.label;
+      value = f;
       break;
     }
     case "timing": {
@@ -91,6 +94,12 @@ export function resolveAiCorrection(raw: unknown, d: DraftState, transcript: str
       } else value = v;
       break;
     }
+    case "dosage_form": {
+      const f = DOSAGE_FORMS.find((x) => x === c.new_value?.trim().toLowerCase());
+      if (!f) return { ...base, ok: false, clarify: true, error: `Which form for ${medName}: tablet, syrup or another form?` };
+      value = f;
+      break;
+    }
     default: {
       value = c.new_value?.trim() || null;
       if (!value) return { ...base, ok: false, clarify: true, error: `What should the new ${LABEL[field].toLowerCase()} be for ${medName}?` };
@@ -99,7 +108,22 @@ export function resolveAiCorrection(raw: unknown, d: DraftState, transcript: str
 
   if (norm(String(current ?? "")) === norm(String(value))) return { ...base, ok: false, error: `${medName} ${LABEL[field].toLowerCase()} is already ${fmt(value, field)}. Nothing to change.` };
   return {
-    ...base, ok: true, medId: med?.id ?? null, medName, field, fieldLabel: LABEL[field],
+    ...base, ok: true, medId: med?.id ?? null, medName, field: field === "dosage_form" ? "dosageForm" : field, fieldLabel: LABEL[field], related: relatedFor(med, field, value),
     before: fmt(current, field), after: fmt(value, field), value, evidence: c.evidence,
   };
+}
+
+/** Same dependent-field rule as the offline parser: a dose and a form must stay compatible. */
+function relatedFor(med: DraftMedicine | null | undefined, field: string, value: unknown) {
+  if (!med) return undefined;
+  if (field === "dosage_form" && med.dose) {
+    const doseForm = formFromDose(med.dose);
+    if (doseForm ? doseForm !== value : COUNTABLE_FORMS.includes(String(value)))
+      return [{ field: "dose" as const, fieldLabel: "Units per dose", before: med.dose, after: "— (re-enter for the new form)", value: null }];
+  }
+  if (field === "dose") {
+    const f = formFromDose(String(value));
+    if (f && med.dosageForm && f !== med.dosageForm) return [{ field: "dosageForm" as const, fieldLabel: "Dosage form", before: med.dosageForm, after: f, value: f }];
+  }
+  return undefined;
 }

@@ -25,7 +25,7 @@ export default function PatientsPage() {
     setShowErrors(true);
     if (Object.keys(patientErrors(form)).length) return;
     const existing = db.patients.find((x) => x.id === form.id);
-    actions.savePatient({ id: form.id, name: form.name.trim(), age: Number(form.age), sex: form.sex, language: form.language, phone: form.phone.trim(), consent: existing?.consent ?? false });
+    actions.savePatient({ id: form.id, name: form.name.trim(), age: Number(form.age), sex: form.sex, language: form.language, phone: form.phone.trim(), consent: existing?.consent ?? false, communicationConsent: form.communicationConsent });
     setEditing(null);
   };
 

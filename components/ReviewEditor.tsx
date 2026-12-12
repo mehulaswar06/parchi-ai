@@ -2,7 +2,9 @@
 
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { AlertOctagon, AlertTriangle, BadgeCheck, CheckCircle2, Keyboard, Loader2, Mic, Plus, ShieldCheck, Trash2, Undo2, X } from "lucide-react";
-import { catalogById, lookupExact, suggest } from "@/lib/catalog";
+import { refreshMatch, viewMatch } from "@/lib/medicines/draftMatch";
+import { applyForm } from "@/lib/medicines/form";
+import { calculateQuantity } from "@/lib/medicines/quantity";
 import { correctionContext, resolveAiCorrection } from "@/lib/ai/correctionAi";
 import { parseCorrection, type CorrectionResult } from "@/lib/correction";
 import { uid } from "@/lib/parser";
@@ -10,8 +12,9 @@ import { actions } from "@/lib/store";
 import { confirmOnServer, type IssuedCode } from "@/lib/confirmClient";
 import { DEMO_DOCTOR, SAMPLE_CORRECTION, type DraftMedicine, type DraftState, type Patient, type Prescription } from "@/lib/types";
 import { fmtSeconds, hasDevanagari, useVoiceInput } from "@/lib/voice/useVoiceInput";
-import { blockers, validateDraft, type Issue } from "@/lib/validate";
+import { blockers, ingredientLabel, validateDraft, type Issue } from "@/lib/validate";
 import { DOSE_PRESETS, FREQUENCIES, TIMINGS, frequencyByLabel } from "@/lib/vocab";
+import { MedicinePanel } from "./MedicinePanel";
 import { MicButton } from "./MicButton";
 import { Badge, Button, Card, SectionTitle } from "./ui";
 
@@ -39,12 +42,12 @@ export function ReviewEditor({ rx, patient, onIssued }: { rx: Prescription; pati
       if (!m) return;
       (m as unknown as Record<string, unknown>)[key] = value;
       m.clarify = m.clarify.filter((c) => c.field !== key);
-      if (key === "strength") m.notes = m.notes.filter((n) => !n.startsWith("Unit not spoken"));
+      if (key === "strength") { m.notes = m.notes.filter((n) => !n.startsWith("Unit not spoken")); Object.assign(m, refreshMatch(m, { keepDecision: true })); }
+      if (key === "dose") Object.assign(m, applyForm(m, viewMatch(m).effective));
       if (key === "name") {
-        const hit = typeof value === "string" ? lookupExact(value) : null;
-        m.catalogId = hit?.id ?? null;
-        m.nameVerified = false;
-        m.notes = m.notes.filter((n) => !n.startsWith("Not in demo catalog") && !n.includes("is a brand listed"));
+        // A new name is re-matched deterministically; the originally dictated name is preserved in m.match.spokenName.
+        Object.assign(m, refreshMatch({ ...m, nameVerified: false }));
+        m.notes = m.notes.filter((n) => !n.startsWith("Not in the Parchi catalogue") && !n.startsWith("Not an exact catalogue match"));
       }
     });
 
@@ -54,7 +57,7 @@ export function ReviewEditor({ rx, patient, onIssued }: { rx: Prescription; pati
 
   const ack = (key: string) => {
     setReviewed(false);
-    actions.patchRx(rx.id, { acknowledged: [...rx.acknowledged, key] });
+    actions.acknowledge(rx.id, key);
   };
 
   const confirm = async () => {
@@ -63,9 +66,10 @@ export function ReviewEditor({ rx, patient, onIssued }: { rx: Prescription; pati
     setConfirmError(null);
     const out = await confirmOnServer(rx, patient);
     if (out.kind === "rejected") { setConfirming(false); setConfirmError({ message: out.message, issues: out.issues }); return; }
-    // Server saved (or is unavailable in keyless demo): the existing local confirmation flow proceeds either way.
+    // Server saved (or is unavailable in keyless demo): the local approval rules then run.
+    const r = await actions.confirm(rx.id);
+    if (!r.ok) { setConfirming(false); setConfirmError({ message: r.message, issues: [] }); setReviewed(false); return; }
     onIssued?.(out.kind === "saved" ? out.issued : null, out.kind === "local-only" ? out.reason : undefined);
-    actions.confirm(rx.id);
     setConfirming(false);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -106,11 +110,11 @@ export function ReviewEditor({ rx, patient, onIssued }: { rx: Prescription; pati
                   <table className="w-full min-w-[760px] border-separate border-spacing-0 text-sm">
                     <thead>
                       <tr className="text-left text-xs uppercase tracking-wide text-muted">
-                        {["Medicine", "Strength", "Prescribed dose", "Frequency", "Food timing", "Duration", ""].map((h) => <th key={h} className="border-b border-line px-2 pb-2 font-semibold">{h}</th>)}
+                        {["Medicine", "Strength", "Units per dose", "Frequency", "Food timing", "Duration", ""].map((h) => <th key={h} className="border-b border-line px-2 pb-2 font-semibold">{h}</th>)}
                       </tr>
                     </thead>
                     <tbody>
-                      {d.medicines.map((m) => (
+                      {d.medicines.map((m) => [
                         <tr key={m.id} className="align-top">
                           <td className="border-b border-line p-1.5"><NameCell m={m} issue={fieldIssue(m.id, "name")} onSet={(v) => setMed(m.id, "name", v)} rx={rx} /></td>
                           <td className="border-b border-line p-1.5"><TextCell value={m.strength} placeholder="e.g. 500 mg" issue={fieldIssue(m.id, "strength")} change={changeFor(m.id, "strength")} m={m} onSet={(v) => setMed(m.id, "strength", v)} /></td>
@@ -119,8 +123,9 @@ export function ReviewEditor({ rx, patient, onIssued }: { rx: Prescription; pati
                           <td className="border-b border-line p-1.5"><TimingCell m={m} issue={fieldIssue(m.id, "timing")} change={changeFor(m.id, "timing")} onSet={(v) => setMed(m.id, "timing", v)} /></td>
                           <td className="border-b border-line p-1.5"><DurationCell m={m} issue={fieldIssue(m.id, "duration_days")} change={changeFor(m.id, "duration_days")} onSet={(v) => setMed(m.id, "duration_days", v)} /></td>
                           <td className="border-b border-line p-1.5"><button aria-label={`Remove ${m.name ?? "medicine"}`} className="rounded-lg p-2 text-muted hover:bg-red-50 hover:text-red-600" onClick={() => edit((x) => { x.medicines = x.medicines.filter((y) => y.id !== m.id); })}><Trash2 className="h-4 w-4" /></button></td>
-                        </tr>
-                      ))}
+                        </tr>,
+                        <tr key={`${m.id}-panel`}><td colSpan={7} className="border-b-2 border-line px-1.5 pb-3 pt-0"><MedicinePanel m={m} rx={rx} /></td></tr>,
+                      ])}
                     </tbody>
                   </table>
                 </div>
@@ -139,9 +144,10 @@ export function ReviewEditor({ rx, patient, onIssued }: { rx: Prescription; pati
                       <MobileField label="Strength"><TextCell value={m.strength} placeholder="e.g. 500 mg" issue={fieldIssue(m.id, "strength")} change={changeFor(m.id, "strength")} m={m} onSet={(v) => setMed(m.id, "strength", v)} /></MobileField>
                       <MobileField label="Duration"><DurationCell m={m} issue={fieldIssue(m.id, "duration_days")} change={changeFor(m.id, "duration_days")} onSet={(v) => setMed(m.id, "duration_days", v)} /></MobileField>
                     </div>
-                    <MobileField label="Prescribed dose"><DoseCell m={m} issue={fieldIssue(m.id, "dose")} change={changeFor(m.id, "dose")} onSet={(v) => setMed(m.id, "dose", v)} /></MobileField>
+                    <MobileField label="Units per dose"><DoseCell m={m} issue={fieldIssue(m.id, "dose")} change={changeFor(m.id, "dose")} onSet={(v) => setMed(m.id, "dose", v)} /></MobileField>
                     <MobileField label="Frequency"><FrequencyCell m={m} issue={fieldIssue(m.id, "frequency")} change={changeFor(m.id, "frequency")} onSet={(v) => setMed(m.id, "frequency", v)} /></MobileField>
                     <MobileField label="Food timing"><TimingCell m={m} issue={fieldIssue(m.id, "timing")} change={changeFor(m.id, "timing")} onSet={(v) => setMed(m.id, "timing", v)} /></MobileField>
+                    <MedicinePanel m={m} rx={rx} />
                   </div>
                 ))}
               </div>
@@ -264,38 +270,12 @@ function TextCell({ value, placeholder, issue, change, m, onSet }: { value: stri
   );
 }
 
-function NameCell({ m, issue, onSet, rx }: { m: DraftMedicine; issue?: Issue; onSet: (v: string | null) => void; rx: Prescription }) {
-  const entry = catalogById(m.catalogId);
-  const sugg = !entry && m.name ? suggest(m.name) : [];
+function NameCell({ m, issue, onSet }: { m: DraftMedicine; issue?: Issue; onSet: (v: string | null) => void; rx: Prescription }) {
   return (
     <div className="min-w-36">
       <input className={`field py-2 font-semibold ${issue ? "field-missing" : ""}`} value={m.name ?? ""} placeholder="Medicine name" onChange={(e) => onSet(e.target.value || null)} />
-      {entry && <span className="mt-1 flex items-center gap-1 text-xs text-emerald-700"><BadgeCheck className="h-3.5 w-3.5" /> {entry.ingredients.join(" + ")} · demo catalog</span>}
+      {m.catalogId && ingredientLabel(m.catalogId) && <span className="mt-1 flex items-center gap-1 text-xs text-emerald-700"><BadgeCheck className="h-3.5 w-3.5" /> {ingredientLabel(m.catalogId)}</span>}
       <Uncertain m={m} field="name" />
-      {!entry && m.name && (
-        <div className="mt-1.5 space-y-1.5">
-          {m.nameVerified ? (
-            <span className="flex items-center gap-1 text-xs text-amber-800"><CheckCircle2 className="h-3.5 w-3.5" /> Verified as spoken by doctor (not in catalog)</span>
-          ) : (
-            <>
-              <span className="block text-xs font-semibold text-red-700">Unrecognised name</span>
-              <div className="flex flex-wrap gap-1">
-                {sugg.map((s) => (
-                  <button key={s.term} className="rounded-full border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-xs text-emerald-800 hover:bg-emerald-100" onClick={() => onSet(s.term)}>
-                    Use “{s.term}”?
-                  </button>
-                ))}
-                <button
-                  className="rounded-full border border-line bg-white px-2 py-0.5 text-xs text-teal-900 hover:border-amber-400"
-                  onClick={() => actions.editDraft(rx.id, (d) => { const x = d.medicines.find((y) => y.id === m.id); if (x) x.nameVerified = true; return d; })}
-                >
-                  Keep as spoken — I verify
-                </button>
-              </div>
-            </>
-          )}
-        </div>
-      )}
     </div>
   );
 }
@@ -493,8 +473,12 @@ function CorrectionBox({ rx, onApplied }: { rx: Prescription; onApplied: () => v
         const m = d.medicines.find((x) => x.id === r.medId);
         if (!m) return d;
         (m as unknown as Record<string, unknown>)[r.field] = r.value;
-        m.clarify = m.clarify.filter((c) => c.field !== r.field);
-        if (r.field === "name") { m.catalogId = lookupExact(String(r.value))?.id ?? null; m.nameVerified = false; }
+        for (const rel of r.related ?? []) (m as unknown as Record<string, unknown>)[rel.field] = rel.value;
+        m.clarify = m.clarify.filter((c) => c.field !== r.field && !(r.related ?? []).some((x) => x.field === c.field));
+        if (r.field === "dosageForm" || r.related?.some((x) => x.field === "dosageForm")) m.dosageFormSource = "doctor_selected";
+        if (r.field === "dose") Object.assign(m, applyForm(m, viewMatch(m).effective));
+        if (r.field === "name") Object.assign(m, refreshMatch({ ...m, nameVerified: false }));
+        if (r.field === "strength") Object.assign(m, refreshMatch(m, { keepDecision: true }));
         return d;
       },
       { medId: r.medId, field: r.field, before: r.before, after: r.after, via: "voice/text correction" },
@@ -537,10 +521,14 @@ function CorrectionBox({ rx, onApplied }: { rx: Prescription; onApplied: () => v
         <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm">
           <p className="font-semibold text-teal-950">{result.medName} · {result.fieldLabel}</p>
           <p className="mt-1"><s className="text-red-700">{result.before}</s> → <strong className="text-emerald-800">{result.after}</strong></p>
+          {result.related?.map((rel) => (
+            <p key={rel.field} className="mt-1 text-xs"><span className="font-semibold text-teal-950">Also {rel.fieldLabel.toLowerCase()}:</span> <s className="text-red-700">{rel.before}</s> → <strong className="text-emerald-800">{rel.after}</strong></p>
+          ))}
+          <QuantityDelta rx={rx} result={result} />
           {result.evidence && <p className="mt-1 text-xs text-muted">Doctor said: “{result.evidence}”</p>}
           {result.notice && <p className="mt-1 text-xs text-amber-900">{result.notice}</p>}
           <p className="mt-1 text-xs text-muted">
-            {result.source === "gemini" ? "AI-interpreted correction." : "Interpreted offline."} Only this field will change. You will need to confirm again.
+            {result.source === "gemini" ? "AI-interpreted correction." : "Interpreted offline."} {result.related?.length ? "Only the fields shown will change." : "Only this field will change."} You will need to confirm again.
           </p>
           <div className="mt-2 flex gap-2">
             <Button className="px-3 py-1.5 text-xs" onClick={apply}>Apply change</Button>
@@ -549,6 +537,23 @@ function CorrectionBox({ rx, onApplied }: { rx: Prescription; onApplied: () => v
         </div>
       )}
     </Card>
+  );
+}
+
+/** Shows how an approved-but-not-yet-applied correction changes the course total. */
+function QuantityDelta({ rx, result }: { rx: Prescription; result: Extract<CorrectionResult, { ok: true }> }) {
+  const m = rx.draft.medicines.find((x) => x.id === result.medId);
+  if (!m || !["dose", "frequency", "duration_days", "dosageForm"].includes(result.field as string)) return null;
+  const before = calculateQuantity(m);
+  const patched = { ...m, [result.field]: result.value } as DraftMedicine;
+  for (const rel of result.related ?? []) (patched as unknown as Record<string, unknown>)[rel.field] = rel.value;
+  const after = calculateQuantity(patched);
+  const line = (q: typeof before) => (q.status === "calculated" ? q.expression : `not calculated — ${q.message}`);
+  return (
+    <div className="mt-2 rounded-lg bg-white/70 px-2 py-1.5 font-mono text-[11px]">
+      <p className="text-red-700">Previous: {line(before)}</p>
+      <p className="text-emerald-800">Updated: {line(after)}</p>
+    </div>
   );
 }
 

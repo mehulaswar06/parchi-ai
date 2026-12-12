@@ -6,6 +6,7 @@ import { buildPrescriptionPdf } from "@/lib/pdf";
 import { buildPatientScript, type ScriptLine } from "@/lib/script";
 import type { Language, Patient, Prescription } from "@/lib/types";
 import { currentRevision, generatePatientAudio, getPatientAudio, purgePatientAudio, type PatientAudio } from "@/lib/voice/patientAudio";
+import { actions } from "@/lib/store";
 import { Badge, Button, Card, SectionTitle } from "./ui";
 import { WhatsAppSend } from "./WhatsAppSend";
 
@@ -168,6 +169,7 @@ function AudioPanel({ rx, patient }: { rx: Prescription; patient: Patient }) {
     try {
       const { audio, reused: wasReused } = await generatePatientAudio(rx, patient, lang);
       setClip(audio); setReused(wasReused);
+      if (!wasReused) actions.recordPatientAudio(rx.id, lang, { model: audio.model, voiceId: audio.voiceId, chars: audio.chars });
     } catch (e) {
       setError((e as Error).message);
     } finally {

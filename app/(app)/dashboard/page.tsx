@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { AlertTriangle, ArrowRight, CheckCircle2, ClipboardList, Clock3, FileText, Mic, RotateCcw } from "lucide-react";
 import { Badge, Button, Card, Empty, LinkButton, Loading, SectionTitle, fmtTime } from "@/components/ui";
-import { actions, isConfirmed, isToday, useDB } from "@/lib/store";
+import { actions, isConfirmed, isToday, useDataState, useDB } from "@/lib/store";
 import { blockers, validateDraft } from "@/lib/validate";
 
 export default function Dashboard() {
   const db = useDB();
+  const data = useDataState();
   if (!db) return <Loading />;
 
   const today = db.prescriptions.filter((r) => isToday(r.createdAt));
@@ -112,7 +113,11 @@ export default function Dashboard() {
           )}
           <Card className="p-4 text-sm text-muted">
             <p className="font-semibold text-teal-950">Demo data</p>
-            <p className="mt-1">Everything is stored only in this browser. Reset to restore the 3 seeded synthetic patients.</p>
+            <p className="mt-1">
+              {data.mode === "cloud"
+                ? "Stored in the shared synthetic cloud demo environment (Postgres). Reset restores the 3 seeded synthetic patients for every signed-in session."
+                : "Everything is stored only in this browser. Reset to restore the 3 seeded synthetic patients."}
+            </p>
             <Button variant="ghost" className="mt-2 -ml-2 px-2 py-1 text-xs" onClick={() => actions.resetDemo()}>
               <RotateCcw className="h-3.5 w-3.5" /> Reset demo data
             </Button>

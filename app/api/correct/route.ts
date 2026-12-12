@@ -21,6 +21,7 @@ const Body = z.object({
       frequency: z.string().nullable(),
       timing: z.string().nullable(),
       duration_days: z.number().int().nullable(),
+      dosage_form: z.string().max(30).nullable().optional(),
     })).max(30),
     follow_up_days: z.number().int().nullable(),
   }),
@@ -39,7 +40,7 @@ Return exactly one of:
 
 Rules for "change":
 - medicine_id: the "id" of the matching draft line. Match by name, including transliteration (पैरासिटामोल = Paracetamol) and listed brand/generic equivalence only if unambiguous. For follow_up_days, medicine_id is null.
-- field: one of name, strength, dose, frequency, timing, duration_days, follow_up_days. Medicine duration ("paanch din", "5 दिन तक") is duration_days; "X din baad dikhana" is follow_up_days.
+- field: one of name, strength, dose, dosage_form, frequency, timing, duration_days, follow_up_days. "Tablet nahi, syrup hai" changes dosage_form (new_value e.g. "syrup"; one of tablet, capsule, syrup, suspension, oral liquid, drops, injection, sachet, powder). "Ek tablet nahi, do tablets" changes dose. Medicine duration ("paanch din", "5 दिन तक") is duration_days; "X din baad dikhana" is follow_up_days.
 - new_value: the NEW value exactly as the doctor stated it, translated to English:
   * frequency MUST be exactly one of: ${FREQUENCIES.map((f) => JSON.stringify(f.label)).join(", ")}, OR an explicit slot pattern exactly as dictated such as "1-0-1". "एक ही बार"/"ek hi baar"/"ek baar roz" = once a day. Do not add morning/evening/night unless said.
   * If no medicine is named and the draft has exactly one medicine line, that line is meant.

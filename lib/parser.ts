@@ -5,7 +5,7 @@ import { SLOT_PATTERN_RE, slotLabel } from "./medicines/quantity";
 import { brandById } from "./medicines/registry";
 import { DraftSchema } from "./schema";
 import type { Clarification, DraftMedicine, DraftState } from "./types";
-import { AMBIGUOUS_FREQUENCY, AMBIGUOUS_TIMING, DEVANAGARI_NUMBER_PATTERN, FREQUENCIES, NUMBER_PATTERN, TIMINGS, detectDosageForm, detectDose, detectRoute, implausibleDose, toNumber } from "./vocab";
+import { AMBIGUOUS_FREQUENCY, AMBIGUOUS_TIMING, DEVANAGARI_NUMBER_PATTERN, FREQUENCIES, NUMBER_PATTERN, TIMINGS, detectDose, detectRoute, implausibleDose, toNumber } from "./vocab";
 
 /**
  * Deterministic Hinglish dictation parser.
@@ -51,12 +51,15 @@ function splitByDrugs(sentence: string): { spoken: string; segment: string }[] {
 function parseStrength(rest: string, entry: { strengths: string[] } | null) {
   const notes: string[] = [];
   const clarify: Clarification[] = [];
-  const withUnit = /(\d+(?:\.\d+)?(?:\/\d+)?)\s*(mg|mcg|gm|g|ml)\b/i.exec(rest);
+  // Liquid strength is a concentration ("120 mg/5 ml", "250 mg per 5 ml"); a bare "5 ml" is a dose volume, never a strength.
+  const conc = /(\d+(?:\.\d+)?)\s*(mg|mcg|g)\s*(?:\/|per)\s*(\d+(?:\.\d+)?)\s*ml\b/i.exec(rest);
+  if (conc) return { strength: `${conc[1]} ${conc[2].toLowerCase()}/${conc[3]} ml`, rest: rest.replace(conc[0], " "), notes, clarify };
+  const withUnit = /(\d+(?:\.\d+)?(?:\/\d+)?)\s*(mg|mcg|gm|g)\b/i.exec(rest);
   if (withUnit) {
     const unit = withUnit[2].toLowerCase() === "gm" ? "g" : withUnit[2].toLowerCase();
     return { strength: `${withUnit[1]} ${unit}`, rest: rest.replace(withUnit[0], " "), notes, clarify };
   }
-  const leading = /^\s*(\d+(?:\.\d+)?(?:\/\d+)?)\b/.exec(rest);
+  const leading = /^\s*(\d+(?:\.\d+)?(?:\/\d+)?)\b(?!\s*(ml|मिली)\b)/i.exec(rest);
   if (leading) {
     const num = leading[1];
     const fromCatalog = entry?.strengths.find((s) => s.split(" ")[0] === num);
@@ -166,7 +169,8 @@ export function parseMedicineSegment(segment: string, spokenName: string): Draft
     spoken: segment,
     clarify,
     notes,
-    dosageForm: detectDosageForm(s.rest),
+    dosageForm: null,
+    dosageFormSource: "unresolved",
     route: detectRoute(s.rest),
     match: { spokenName, selected: null, decision: "pending", rejected: [] },
   });

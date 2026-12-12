@@ -1,4 +1,5 @@
 import type { DraftMedicine } from "../types";
+import { applyForm } from "./form";
 import { candidateByKey, matchMedicine, type MatchCandidate, type MatchResult } from "./match";
 
 /**
@@ -31,29 +32,29 @@ export function refreshMatch<T extends DraftMedicine>(m: T, opts: { keepDecision
   const base = { spokenName: prev?.spokenName ?? m.name ?? "", rejected: prev?.rejected ?? [] };
   const result = matchMedicine(m.name ?? "", m.strength, { exclude: base.rejected });
   if (opts.keepDecision && prev?.decision === "confirmed" && prev.selected) {
-    const c = candidateByKey(prev.selected);
-    return { ...m, catalogId: c?.medicineId ?? null, match: { ...base, selected: prev.selected, decision: "confirmed" } };
+    const c = candidateByKey(prev.selected, m.strength);
+    return applyForm({ ...m, catalogId: c?.medicineId ?? null, match: { ...base, selected: prev.selected, decision: "confirmed" } }, c);
   }
   const auto = result.status === "matched" ? result.candidates[0] : null;
-  return { ...m, catalogId: auto?.medicineId ?? null, match: { ...base, selected: auto?.key ?? null, decision: "pending" } };
+  return applyForm({ ...m, catalogId: auto?.medicineId ?? null, match: { ...base, selected: auto?.key ?? null, decision: "pending" } }, auto);
 }
 
 /** Doctor confirms the candidate (the automatic exact match, or one chosen from the list). Name takes the candidate's name. */
 export function confirmCandidate<T extends DraftMedicine>(m: T, key: string): T {
-  const c = candidateByKey(key);
+  const c = candidateByKey(key, m.strength);
   if (!c) return m;
-  return {
+  return applyForm({
     ...m,
     name: c.display,
     catalogId: c.medicineId,
     nameVerified: false,
     match: { spokenName: m.match?.spokenName ?? m.name ?? "", rejected: (m.match?.rejected ?? []).filter((k) => k !== key), selected: key, decision: "confirmed" },
     clarify: m.clarify.filter((x) => x.field !== "name"),
-  };
+  }, c);
 }
 
 /** Doctor rejects the candidate in effect. The line falls back to "unverified as spoken" until corrected or verified. */
 export function rejectCandidate<T extends DraftMedicine>(m: T, key: string): T {
   const rejected = [...new Set([...(m.match?.rejected ?? []), key])];
-  return { ...m, catalogId: null, match: { spokenName: m.match?.spokenName ?? m.name ?? "", rejected, selected: null, decision: "rejected" } };
+  return applyForm({ ...m, catalogId: null, match: { spokenName: m.match?.spokenName ?? m.name ?? "", rejected, selected: null, decision: "rejected" } }, null);
 }

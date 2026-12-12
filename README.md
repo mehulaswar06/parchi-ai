@@ -167,6 +167,8 @@ Credentials are **Application Default Credentials** only: the Cloud Run service 
 
 **Matching** (`lib/medicines/match.ts`, deterministic): exact generic → verified brand → brand family + spoken strength (only if one documented composition fits) → controlled spoken variants → approximate suggestions. Only the first two auto-select, and the doctor must still **confirm** each match (a blocker otherwise). Variants/approximate/ambiguous/unknown names stay as dictated until the doctor chooses a candidate, rejects it, or verifies the name as spoken. Strength conflicts with a documented brand block confirmation.
 
+**Dosage form** (`lib/medicines/form.ts`): every line records the form *and its provenance* — `explicitly_dictated` ("goli"/"गोली"/"tab" = tablet, "capsule", "syrup"/"सिरप", "suspension", "drops", "injection", "sachet", "powder"), `verified_catalogue_inference` (only from an exact manufacturer-documented product such as Dolo 650, and approved only when the doctor confirms that match), `doctor_selected`, or `unresolved`. Generic names are never used to infer a form (the registry lists only oral solids), so bare "Paracetamol" asks once: "Tablet, syrup or another form?". A dictated form that contradicts the documented product, or two forms dictated, blocks confirmation. Changing the form clears an incompatible dose instead of converting it.
+
 **Quantity** (`lib/medicines/quantity.ts`): exact fractions, never rounded — `units per dose × doses/day × days`, or the sum of slot quantities for patterns like `1-0-1`. No total for PRN, tapering, irregular or unknown schedules, missing dose/duration, or liquids/sachets. Part-tablets are flagged for splitting/dispensing review. Totals are shown on the review screen, the confirmed view and the PDF, and are stored in the immutable revision snapshot.
 
 ## Judge demo (≈ 3 minutes, keyless)
@@ -190,6 +192,7 @@ With keys configured, also try: dictating with the mic (ElevenLabs), a Devanagar
 npm run test:parser     # parser, Devanagari, Gemini post-processing, correction resolver, spoken-script checks (offline)
 npm run test:data       # repository contract + approval/revision rules (in-memory, offline)
 npm run test:medicine   # registry provenance, matching, dose extraction & quantity arithmetic (offline)
+npm run test:form       # dosage-form recognition, provenance, clarification & form corrections (offline)
 npx tsc --noEmit
 npm run build
 # live provider checks against a running server (need keys):

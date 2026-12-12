@@ -93,7 +93,8 @@ async function contract(label: string, makeBackend: () => StorageBackend) {
   assert.equal(conf.revision.medicines.length, 2);
   const pcm = conf.revision.medicines[0];
   assert.deepEqual([pcm.spokenName, pcm.dictatedName, pcm.verifiedName, pcm.ingredient, pcm.strength, pcm.dosageForm, pcm.doseQuantity, pcm.frequency, pcm.foodTiming, pcm.durationDays, pcm.verificationStatus],
-    ["Paracetamol", "Paracetamol", "Paracetamol", "Paracetamol", "650 mg", null, "1 tablet", "Three times a day (TDS)", "After food", 5, "catalog_match"]);
+    ["Paracetamol", "Paracetamol", "Paracetamol", "Paracetamol", "650 mg", "tablet", "1 tablet", "Three times a day (TDS)", "After food", 5, "catalog_match"]);
+  assert.equal(pcm.dosageFormSource, "doctor_selected", "form established by the dose the doctor entered");
   assert.equal(pcm.catalogueRef?.key, "med:paracetamol");
   assert.equal(pcm.catalogueRef?.ingredients[0].rxcui, "161");
   assert.ok(pcm.catalogueRef?.sources.some((x) => x.kind === "jan_aushadhi" && x.identifier === "Drug Code 511"));

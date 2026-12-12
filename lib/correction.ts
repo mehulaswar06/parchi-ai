@@ -1,4 +1,5 @@
 import { findMentions, lookupExact } from "./catalog";
+import { COUNTABLE_FORMS, formFromDose, formsSpoken } from "./medicines/form";
 import { parseSchedule, slotLabel, SLOT_PATTERN_RE } from "./medicines/quantity";
 import { parseDuration } from "./parser";
 import type { DraftMedicine, DraftState } from "./types";
@@ -12,7 +13,12 @@ import { FREQUENCIES, TIMINGS, detectDose } from "./vocab";
  */
 export type CorrectionField = keyof DraftMedicine | "follow_up_days";
 export type CorrectionResult =
-  | { ok: true; medId: string | null; medName: string; field: CorrectionField; fieldLabel: string; before: string; after: string; value: unknown; source?: "gemini" | "local"; model?: string; evidence?: string; notice?: string }
+  | {
+      ok: true; medId: string | null; medName: string; field: CorrectionField; fieldLabel: string; before: string; after: string; value: unknown;
+      source?: "gemini" | "local"; model?: string; evidence?: string; notice?: string;
+      /** Dependent fields that must change with this one (shown in the preview, applied together). */
+      related?: { field: CorrectionField; fieldLabel: string; before: string; after: string; value: unknown }[];
+    }
   | { ok: false; error: string; clarify?: boolean; source?: "gemini" | "local"; model?: string };
 
 function findMedicine(text: string, d: DraftState): { med: DraftMedicine | null; notice?: string; error?: string } {
@@ -92,11 +98,29 @@ export function parseCorrection(text: string, d: DraftState): CorrectionResult {
     return { ok: true, medId: med.id, medName: med.name ?? "", field: "strength", fieldLabel: "Strength", before: fmt(med.strength, "strength"), after: value, value, notice };
   }
 
-  // Units per dose ("do goli", "aadhi goli", "एक गोली")
+  // Units per dose ("do goli", "aadhi goli", "एक गोली") — checked before the form, since "do tablets" names a form word too.
   const dose = detectDose(newPart);
   if (dose) {
+    const oldDose = oldPart ? detectDose(oldPart) : null;
+    if (oldDose && med.dose && oldDose !== med.dose)
+      return { ok: false, error: `Correction says ${name} was ${oldDose}, but the draft shows ${med.dose}. Nothing changed — please check.` };
     if (med.dose === dose) return { ok: false, error: `${name} is already ${dose}.` };
-    return { ok: true, medId: med.id, medName: med.name ?? "", field: "dose", fieldLabel: "Units per dose", before: fmt(med.dose, "dose"), after: dose, value: dose, notice };
+    const related = formFromDose(dose) && med.dosageForm && formFromDose(dose) !== med.dosageForm
+      ? [{ field: "dosageForm" as CorrectionField, fieldLabel: "Dosage form", before: med.dosageForm, after: formFromDose(dose)!, value: formFromDose(dose) }] : undefined;
+    return { ok: true, medId: med.id, medName: med.name ?? "", field: "dose", fieldLabel: "Units per dose", before: fmt(med.dose, "dose"), after: dose, value: dose, notice, related };
+  }
+
+  // Dosage form ("Tablet nahi, syrup hai"). A countable dose cannot carry over to a liquid (or vice versa): it is cleared.
+  const newForm = formsSpoken(newPart)[0]?.form;
+  if (newForm) {
+    const oldForm = oldPart ? formsSpoken(oldPart)[0]?.form : null;
+    if (oldForm && med.dosageForm && oldForm !== med.dosageForm)
+      return { ok: false, error: `Correction says ${name} was ${oldForm}, but the draft shows ${med.dosageForm}. Nothing changed — please check.` };
+    if (med.dosageForm === newForm) return { ok: false, error: `${name} is already ${newForm}.` };
+    const doseForm = formFromDose(med.dose);
+    const incompatible = !!med.dose && (doseForm ? doseForm !== newForm : COUNTABLE_FORMS.includes(newForm));
+    const related = incompatible ? [{ field: "dose" as CorrectionField, fieldLabel: "Units per dose", before: med.dose!, after: "— (re-enter for the new form)", value: null }] : undefined;
+    return { ok: true, medId: med.id, medName: med.name ?? "", field: "dosageForm", fieldLabel: "Dosage form", before: fmt(med.dosageForm, "dosageForm"), after: newForm, value: newForm, notice, related };
   }
 
   return { ok: false, error: `Understood the medicine (${name}) but not what to change. Try “${name} teen din nahi, paanch din”.` };

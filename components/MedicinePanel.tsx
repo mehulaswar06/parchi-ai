@@ -6,7 +6,7 @@ import type { MatchCandidate } from "@/lib/medicines/match";
 import { calculateQuantity } from "@/lib/medicines/quantity";
 import { actions } from "@/lib/store";
 import type { DraftMedicine, Prescription } from "@/lib/types";
-import { DOSAGE_FORMS } from "@/lib/vocab";
+import { DOSAGE_FORMS, FORM_SOURCE_LABEL, resolveForm, setFormByDoctor } from "@/lib/medicines/form";
 import { Badge } from "./ui";
 
 /**
@@ -16,6 +16,7 @@ import { Badge } from "./ui";
 export function MedicinePanel({ m, rx }: { m: DraftMedicine; rx: Prescription }) {
   const v = viewMatch(m);
   const q = calculateQuantity(m);
+  const form = resolveForm(m, v.effective);
   const update = (fn: (x: DraftMedicine) => DraftMedicine) =>
     actions.editDraft(rx.id, (d) => ({ ...d, medicines: d.medicines.map((x) => (x.id === m.id ? fn(x) : x)) }));
   const dictated = m.match?.spokenName && m.match.spokenName !== m.name ? m.match.spokenName : null;
@@ -66,14 +67,30 @@ export function MedicinePanel({ m, rx }: { m: DraftMedicine; rx: Prescription })
       {/* Form, route, quantity */}
       <div className="space-y-2">
         <div className="flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-1.5">
-            <span className="font-semibold uppercase tracking-wide text-muted">Dosage form</span>
-            <select className="rounded-lg border border-line bg-white px-2 py-1" value={m.dosageForm ?? ""} onChange={(e) => update((x) => ({ ...x, dosageForm: e.target.value || null }))}>
-              <option value="">Not stated</option>
-              {DOSAGE_FORMS.map((f) => <option key={f} value={f}>{f}</option>)}
-            </select>
-          </label>
-          {v.effective?.form && m.dosageForm && v.effective.form !== m.dosageForm && <span className="text-amber-900">Catalogue lists {v.effective.form}</span>}
+          <span className="font-semibold uppercase tracking-wide text-muted">Dosage form</span>
+          {m.dosageForm ? (
+            <>
+              <strong className="text-sm text-teal-950">{m.dosageForm}</strong>
+              <Badge tone={m.dosageFormSource === "verified_catalogue_inference" ? "teal" : m.dosageFormSource === "unresolved" ? "amber" : "neutral"}>{FORM_SOURCE_LABEL[m.dosageFormSource ?? "explicitly_dictated"]}</Badge>
+              {form.evidence && m.dosageFormSource !== "doctor_selected" && <span className="text-muted">{form.evidence}</span>}
+            </>
+          ) : (
+            <span className="font-semibold text-amber-900">Tablet, syrup or another form?</span>
+          )}
+          <select aria-label="Change dosage form" className="rounded-lg border border-line bg-white px-2 py-1" value="" onChange={(e) => e.target.value && update((x) => setFormByDoctor(x, e.target.value))}>
+            <option value="">{m.dosageForm ? "Change…" : "Choose…"}</option>
+            {DOSAGE_FORMS.map((f) => <option key={f} value={f}>{f}</option>)}
+          </select>
+        </div>
+        {!m.dosageForm && form.options.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {form.options.slice(0, 4).map((o) => (
+              <button key={o.form} className="rounded-full border border-emerald-300 bg-white px-2.5 py-1 font-semibold text-emerald-800 hover:bg-emerald-50" onClick={() => update((x) => setFormByDoctor(x, o.form))}>{o.label}</button>
+            ))}
+          </div>
+        )}
+        {form.conflict && <p className="text-red-800">{form.conflict}</p>}
+        <div className="flex flex-wrap items-center gap-2">
           {m.route && <span className="text-muted">Route (dictated): <strong className="text-teal-950">{m.route}</strong></span>}
         </div>
         <div className={`rounded-lg border px-2.5 py-2 ${q.status === "calculated" ? (q.splitReview ? "border-amber-300 bg-amber-50" : "border-emerald-200 bg-white") : "border-line bg-white"}`}>

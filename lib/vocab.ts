@@ -93,15 +93,4 @@ export function detectRoute(text: string): string | null {
   return null;
 }
 
-/** Dosage form ONLY when a form word was spoken. */
-export function detectDosageForm(text: string): string | null {
-  if (/\b(goli|goliyan|tablets?|tab)\b|गोली|टैबलेट/i.test(text)) return "tablet";
-  if (/\b(capsules?|cap)\b|कैप्सूल/i.test(text)) return "capsule";
-  if (/\b(syrup|suspension)\b|सिरप/i.test(text)) return "syrup";
-  if (/\b(sachets?|packets?)\b/i.test(text)) return "sachet";
-  if (/\bdrops\b/i.test(text)) return "drops";
-  if (/\binjection\b|इंजेक्शन/i.test(text)) return "injection";
-  return null;
-}
-
-export const DOSAGE_FORMS = ["tablet", "capsule", "syrup", "sachet", "drops", "injection"] as const;
+/* Dosage-form words: see lib/medicines/form.ts (formsSpoken). */

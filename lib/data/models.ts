@@ -72,8 +72,9 @@ export interface PrescriptionMedicine {
   verifiedName: string | null;
   ingredient: string | null;
   strength: string | null;
-  /** Only when a form word was dictated or the doctor set it (never inferred). */
+  /** Dosage form with provenance. A catalogue inference is stored only because the doctor confirmed that exact product. */
   dosageForm: string | null;
+  dosageFormSource: "explicitly_dictated" | "verified_catalogue_inference_confirmed" | "doctor_selected" | "unresolved";
   doseQuantity: string | null;
   frequency: string | null;
   foodTiming: string | null;
@@ -205,6 +206,9 @@ function medicineSnapshot(m: DraftMedicine): PrescriptionMedicine {
     ingredient: med ? med.ingredientIds.map((id) => ingredientById(id)?.name ?? id).join(" + ") : null,
     strength: m.strength,
     dosageForm: m.dosageForm ?? null,
+    dosageFormSource: !m.dosageForm ? "unresolved"
+      : m.dosageFormSource === "verified_catalogue_inference" ? "verified_catalogue_inference_confirmed"
+      : m.dosageFormSource ?? "explicitly_dictated",
     doseQuantity: m.dose,
     frequency: m.frequency,
     foodTiming: m.timing,
@@ -302,6 +306,7 @@ export const DraftMedicineSchema = z.object({
   clarify: z.array(ClarificationSchema).max(10),
   notes: z.array(str(400)).max(20),
   dosageForm: nstr(30).optional(),
+  dosageFormSource: z.enum(["explicitly_dictated", "verified_catalogue_inference", "doctor_selected", "unresolved"]).optional(),
   route: nstr(30).optional(),
   match: z.object({
     spokenName: str(200),

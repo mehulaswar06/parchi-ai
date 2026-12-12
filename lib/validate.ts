@@ -1,5 +1,6 @@
 import { duplicateIngredients } from "./catalog";
 import { viewMatch } from "./medicines/draftMatch";
+import { resolveForm } from "./medicines/form";
 import { calculateQuantity } from "./medicines/quantity";
 import { ingredientById, medicineById } from "./medicines/registry";
 import { DraftSchema } from "./schema";
@@ -44,7 +45,8 @@ export function validateDraft(rx: Pick<Prescription, "draft" | "unplaced" | "ack
       const v = viewMatch(m);
       if (!v.resolved) {
         if (v.effective) {
-          issues.push({ key: `${m.id}-match-confirm`, level: "blocker", medId: m.id, field: "name", message: `${label}: confirm the catalogue match — ${v.effective.display} (${v.effective.ingredients}${v.effective.strength ? `, ${v.effective.strength}` : ""}) — or reject it.` });
+          const proposed = m.dosageFormSource === "verified_catalogue_inference" && m.dosageForm ? ` and its documented form: ${m.dosageForm}` : "";
+          issues.push({ key: `${m.id}-match-confirm`, level: "blocker", medId: m.id, field: "name", message: `${label}: confirm the catalogue match — ${v.effective.display} (${v.effective.ingredients}${v.effective.strength ? `, ${v.effective.strength}` : ""})${proposed} — or reject it.` });
         } else {
           const why = v.decision === "rejected" ? `You rejected the catalogue match for "${m.name}".`
             : v.result.status === "unknown" ? `"${m.name}" is not in the Parchi catalogue.`
@@ -72,6 +74,10 @@ export function validateDraft(rx: Pick<Prescription, "draft" | "unplaced" | "ack
       const key = `${m.id}-timing`;
       if (!acked.has(key)) issues.push({ key, level: "warning", medId: m.id, field: "timing", message: `${label}: food timing was not dictated.`, ackable: true });
     }
+    // Dosage form: asked ONCE, only when neither speech, the doctor, nor the exact verified product establishes it.
+    const form = resolveForm(m, viewMatch(m).effective);
+    if (form.conflict) issues.push({ key: `${m.id}-form-conflict`, level: "blocker", medId: m.id, field: "dosageForm", message: `${label}: ${form.conflict}` });
+    else if (!m.dosageForm) issues.push({ key: `${m.id}-form`, level: "blocker", medId: m.id, field: "dosageForm", message: `${label}: dosage form — tablet, syrup or another form?` });
     const q = calculateQuantity(m);
     if (q.status === "calculated" && q.splitReview && !acked.has(`${m.id}-split`))
       issues.push({ key: `${m.id}-split`, level: "warning", medId: m.id, field: "dose", message: `${label}: ${q.expression}. ${q.notes.join(" ")}`, ackable: true });

@@ -33,8 +33,9 @@ export interface DraftMedicine extends Medicine {
   spoken: string; // literal source segment
   clarify: Clarification[];
   notes: string[];
-  /** Only when a form word was dictated, or the doctor set it. Never inferred. */
+  /** Dosage form. Its provenance is in `dosageFormSource`; a catalogue proposal is never a confirmed fact by itself. */
   dosageForm?: string | null;
+  dosageFormSource?: "explicitly_dictated" | "verified_catalogue_inference" | "doctor_selected" | "unresolved";
   /** Only when dictated ("muh se", "orally"). Never inferred. */
   route?: string | null;
   /** Catalogue matching state. Candidates are recomputed deterministically from the registry; only decisions are stored. */

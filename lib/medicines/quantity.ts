@@ -159,11 +159,16 @@ export function calculateQuantity(m: { dose: string | null; frequency: string | 
   const sched = parseSchedule(m.frequency);
   const dose = parseDose(m.dose);
   const formUnit = m.dosageForm === "tablet" || m.dosageForm === "capsule" ? (m.dosageForm as UnitType) : null;
+  const formIsOther = !!m.dosageForm && !formUnit;
 
   if (sched.kind === "prn") return no("prn", "As-needed (SOS) medicine: no fixed course total is calculated.");
   if (sched.kind === "irregular") return no("irregular", "Tapering or irregular schedule: no fixed total is calculated.");
   if (sched.kind === "unknown") return m.frequency ? no("unknown_frequency", `Frequency "${m.frequency}" has no defined number of doses per day.`) : no("missing_frequency", "Frequency not specified.");
 
+  // Form and dose unit must agree: never turn a liquid into tablet arithmetic, or the reverse.
+  if (formIsOther && dose?.unit && COUNTABLE.includes(dose.unit)) return no("conflict", `Dose is in ${dose.unit}s but the dosage form is ${m.dosageForm}. Correct the dose or the form.`);
+  if (formUnit && dose?.unit && !COUNTABLE.includes(dose.unit)) return no("conflict", `Dose is in ${dose.unit} but the dosage form is ${formUnit}. Correct the dose or the form.`);
+  if (formIsOther) return no("unsupported_unit", `Totals are only calculated for tablets and capsules (form: ${m.dosageForm}).`);
   const unit: UnitType | null = dose?.unit ?? formUnit;
   if (dose?.unit && formUnit && dose.unit !== formUnit && COUNTABLE.includes(dose.unit)) return no("conflict", `Dose is in ${dose.unit}s but the dosage form is ${formUnit}.`);
   if (unit && !COUNTABLE.includes(unit)) return no("unsupported_unit", `Totals are only calculated for tablets and capsules (dose unit: ${unit}).`);

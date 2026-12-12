@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { lookupExact, catalogById } from "../catalog";
 import { refreshMatch } from "../medicines/draftMatch";
+import { formsSpoken } from "../medicines/form";
+import { parseDuration } from "../parser";
+import { detectDose } from "../vocab";
 import { formatDose, parseQuantity, slotLabel, type UnitType } from "../medicines/quantity";
 import { uid, type ParseResult } from "../parser";
 import { DraftSchema } from "../schema";
@@ -14,7 +17,7 @@ import { DEVANAGARI_NUMBERS, FREQUENCIES, MAX_UNITS_PER_DOSE, NUMBER_WORDS, TIMI
 export const UNCERTAIN_FIELDS = ["name", "strength", "dose", "frequency", "timing", "duration_days"] as const;
 
 export const UNIT_TYPES = ["tablet", "capsule", "ml", "teaspoon", "drop", "sachet", "puff", "other"] as const;
-export const DOSAGE_FORMS = ["tablet", "capsule", "syrup", "suspension", "drops", "sachet", "injection", "cream", "ointment", "inhaler", "other"] as const;
+export const DOSAGE_FORMS = ["tablet", "capsule", "syrup", "suspension", "drops", "sachet", "powder", "injection", "cream", "ointment", "inhaler", "other"] as const;
 
 /** One medicine, every field captured SEPARATELY and only if dictated. */
 export const ExtractedMedicineSchema = z.object({
@@ -80,7 +83,9 @@ const UNIT_EVIDENCE = /goli|tablet|tab\b|capsule|cap\b|ml\b|chammach|teaspoon|sa
 function doseFrom(m: ExtractedMedicine, evidence: string, notes: string[], clarify: Clarification[]): string | null {
   if (m.units_per_dose === null) return null;
   const q = m.units_per_dose;
-  const unit: UnitType | null = m.unit_type && m.unit_type !== "other" ? m.unit_type : m.dosage_form === "tablet" || m.dosage_form === "capsule" ? m.dosage_form : null;
+  // The unit comes from the model, else from the spoken words themselves ("ek goli" -> tablet). Never from popularity.
+  const spokenForm = formsSpoken(evidence).map((f) => f.form).find((f) => f === "tablet" || f === "capsule") ?? null;
+  const unit: UnitType | null = m.unit_type && m.unit_type !== "other" ? m.unit_type : m.dosage_form === "tablet" || m.dosage_form === "capsule" ? m.dosage_form : spokenForm;
   if (m.strength_value !== null && q === m.strength_value) { notes.push("Units per dose looked like a copy of the strength; cleared for manual entry."); return null; }
   if ((unit === "tablet" || unit === "capsule") && q > MAX_UNITS_PER_DOSE) { clarify.push({ field: "dose", literal: `${q}`, reason: "Implausible count per dose — check it is not the strength" }); return null; }
   const spoken = q === 0.5 ? HALF_WORDS.test(evidence) : q === 1.5 ? ONE_AND_HALF.test(evidence) : Number.isInteger(q) && numberSpoken(q, evidence);
@@ -184,10 +189,27 @@ export function fromExtraction(raw: unknown, transcript: string, model: string):
     const timingKnown = TIMINGS.find((t) => t.label === m.timing);
     if (m.timing && !timingKnown) clarify.push({ field: "timing", literal: m.timing, reason: "Food timing not in the standard list" });
 
+    // AI uncertainty is only raised when the deterministic reading of THIS medicine's words does not confirm the value.
+    // ("ek goli" -> 1 tablet confirms the dose; asking again would be a redundant question.)
+    const confirmedBySpeech: Record<string, boolean> = {
+      dose: !!dose && detectDose(literal) === dose,
+      duration_days: duration !== null && parseDuration(literal) === duration,
+      frequency: !!(pattern ?? freqKnown) && FREQUENCIES.some((f) => f.label === (freqKnown?.label ?? "") && f.patterns.some((p) => p.test(literal))),
+      timing: !!timingKnown && timingKnown.patterns.some((p) => p.test(literal)),
+    };
     for (const f of m.uncertain_fields) {
       if (clarify.some((c) => c.field === f)) continue;
+      if (confirmedBySpeech[f]) { medNotes.push(`AI was unsure of ${f.replace("_days", "")}, but the dictated words confirm it.`); continue; }
       clarify.push({ field: f, literal: literal || "—", reason: "AI marked this as uncertain" });
     }
+
+    // Dosage form: a model-reported form must be traceable to a spoken form word; otherwise the form is resolved from
+    // the spoken words / verified product in refreshMatch -> applyForm (never invented).
+    const spokenForms = formsSpoken(literal).map((f) => f.form as string);
+    if (m.dosage_form && m.dosage_form !== "other" && spokenForms.length && !spokenForms.includes(m.dosage_form))
+      medNotes.push(`The AI reported "${m.dosage_form}", but the dictation says ${spokenForms.join(" / ")}; the dictated form is used.`);
+    else if (m.dosage_form && m.dosage_form !== "other" && !spokenForms.length)
+      medNotes.push(`The AI reported "${m.dosage_form}", which was not dictated; it was not recorded.`);
 
     const route = m.route && /oral|mouth|muh|munh|sublingual|jeebh|मुँह|मुंह|जीभ/i.test(literal) ? m.route : null;
     if (m.route && !route) medNotes.push(`Route "${m.route}" was not found in the dictation and was not recorded.`);
@@ -205,7 +227,8 @@ export function fromExtraction(raw: unknown, transcript: string, model: string):
       spoken: literal,
       clarify,
       notes: medNotes,
-      dosageForm: m.dosage_form && m.dosage_form !== "other" ? m.dosage_form : null,
+      dosageForm: null,
+      dosageFormSource: "unresolved",
       route,
       match: { spokenName: m.name_as_spoken?.trim() || m.name?.trim() || "", selected: null, decision: "pending", rejected: [] },
     }));

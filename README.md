@@ -205,6 +205,10 @@ Each accepted schedule generates deterministic dose events (UTC `scheduledAt`, l
 - **Statuses:** sent / delivered / read / failed are stored separately and never change adherence.
 - **Privacy:** no message text or phone numbers are stored or logged (only a keyed hash).
 
+**Deployment:** Cloud Run service `parchi-round3-webhook` (asia-south1, runtime identity `parchi-runtime@`). Secrets come from Secret Manager (`WHATSAPP_VERIFY_TOKEN`, `PARCHI_REMINDER_REF_SECRET`, and `META_APP_SECRET` once provided). Until `META_APP_SECRET` is added, POST returns 503 by design.
+
+`scripts/webhook-cloud-check.ts` verifies a deployed revision end to end with synthetic data and a self-test secret, in a `test-*` namespace.
+
 ## Judge demo (≈ 3 minutes, keyless)
 
 1. Open the **landing page** and scroll the six-step journey (≈30 s), then click **Experience Parchi** → the **dashboard** opens (3 synthetic patients, stats, worklist). Click **New Prescription**.

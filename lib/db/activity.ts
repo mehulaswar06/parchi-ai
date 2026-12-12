@@ -22,7 +22,7 @@ export async function getPatientActivity(patientId: string, now = new Date()): P
   if (rxIds.length === 0) return { ...empty(true), assistance: shapeAssistance(assistanceRows) };
 
   const [callRows, revRows, doseRows] = await Promise.all([
-    db.select({ key: calls.key, stage: calls.stage, twilioStatus: calls.twilioStatus, createdAt: calls.createdAt }).from(calls).where(inArray(calls.prescriptionId, rxIds)).orderBy(desc(calls.createdAt)).limit(CAP.calls),
+    db.select({ key: calls.key, prescriptionId: calls.prescriptionId, stage: calls.stage, twilioStatus: calls.twilioStatus, createdAt: calls.createdAt }).from(calls).where(inArray(calls.prescriptionId, rxIds)).orderBy(desc(calls.createdAt)).limit(CAP.calls),
     db.select({ id: revisions.id, snapshot: revisions.snapshot }).from(revisions).where(inArray(revisions.prescriptionId, rxIds)),
     db.select({ id: doseEvents.id, medicineId: doseEvents.medicineId, scheduledAt: doseEvents.scheduledAt, status: doseEvents.status, recordedAt: doseEvents.recordedAt }).from(doseEvents).where(inArray(doseEvents.prescriptionId, rxIds)).orderBy(desc(doseEvents.scheduledAt)).limit(CAP.doses),
   ]);

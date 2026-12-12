@@ -2,13 +2,23 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { and, eq, gte, inArray, sql } from "drizzle-orm";
 import { getDb } from "./client";
-import { accessCodes, accessEvents, assistanceRequests, prescriptions, revisions } from "./schema";
+import { accessCodes, accessEvents, assistanceRequests, callEvents, calls, prescriptions, revisions } from "./schema";
 import { LOCK_WINDOW_MS } from "../inbound/flow";
+import { DEMO_DOCTOR } from "../types";
 
 const FAIL_TYPES = ["code_not_found", "code_expired", "code_revoked"];
 
 export async function recordAccessEvent(e: { callSid: string; type: string; codeHash?: string | null; callerHash?: string | null; revisionId?: string | null; language?: string | null }) {
-  await getDb().insert(accessEvents).values({ id: randomUUID(), callSid: e.callSid, type: e.type, codeHash: e.codeHash ?? null, callerHash: e.callerHash ?? null, revisionId: e.revisionId ?? null, language: e.language ?? null });
+  const id = e.type === "call_started" || e.type === "code_ok" ? `${e.callSid}:${e.type}` : randomUUID();
+  await getDb().insert(accessEvents).values({ id, callSid: e.callSid, type: e.type, codeHash: e.codeHash ?? null, callerHash: e.callerHash ?? null, revisionId: e.revisionId ?? null, language: e.language ?? null }).onConflictDoNothing();
+}
+
+/** A verified PIN links an inbound Twilio call to exactly one patient and approved revision. */
+export async function linkInboundCall(callSid: string, prescriptionId: string, revisionId: string, language: string) {
+  const key = `inbound:${callSid}`;
+  const db = getDb();
+  await db.insert(calls).values({ key, prescriptionId, to: "", firstName: "", callSid, stage: "answered" }).onConflictDoNothing();
+  await db.insert(callEvents).values({ id: `${key}:started`, callKey: key, type: "started", payload: { kind: "inbound", direction: "incoming", doctorId: DEMO_DOCTOR.id, revisionId, language } }).onConflictDoNothing();
 }
 
 /** Failures in the last hour for this code hash and for this caller hash (DB-backed, so it works across Cloud Run instances). */

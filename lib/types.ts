@@ -111,6 +111,7 @@ export interface Prescription {
 }
 
 export const DEMO_DOCTOR = {
+  id: "demo-doctor",
   name: "Dr. Demo Sharma (Synthetic)",
   label: "Demo doctor identity · Reg. No. DEMO-0000 · not a real registration",
   clinic: "Demo Primary Health Centre",

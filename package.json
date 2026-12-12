@@ -15,6 +15,7 @@
     "test:webhook": "tsx --conditions=react-server --tsconfig tsconfig.json scripts/webhook-check.ts",
     "test:edits": "tsx --tsconfig tsconfig.json scripts/edits-check.ts",
     "test:auth": "tsx --tsconfig tsconfig.json scripts/auth-gate-check.ts",
+    "test:conversation": "tsx --conditions=react-server --tsconfig tsconfig.json scripts/conversation-check.ts",
     "test:reopen-db": "tsx --conditions=react-server --tsconfig tsconfig.json --env-file=.env.local scripts/reopen-db-check.ts"
   },
   "dependencies": {

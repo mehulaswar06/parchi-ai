@@ -1,9 +1,10 @@
 import { getCallConfig } from "@/lib/calls/config";
 import { decide, isLang, STAGES_FOR_STEP, type CallStep } from "@/lib/calls/flow";
 import { approvedAudioUrl } from "@/lib/calls/playback";
+import { registerApprovedCall } from "@/lib/calls/conversation";
 import { assistanceTwiml, audioMenuTwiml, goodbyeTwiml, menuRetryTwiml, silentHangupTwiml, stepUrl, unavailableTwiml, xml } from "@/lib/calls/twiml";
 import { verifiedTwilioRequest } from "@/lib/calls/verify";
-import { bumpAttempts, createAssistance, getCallContext, logEvent, recordPlaybackCompleted, transition } from "@/lib/db/calls";
+import { bumpAttempts, createAssistance, getCallContext, getStartContext, logEvent, recordPlaybackCompleted, transition } from "@/lib/db/calls";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,6 +26,7 @@ export async function POST(req: Request) {
   try {
     const call = await getCallContext(key);
     if (!call || !STAGES_FOR_STEP[step as CallStep].includes(call.stage)) return xml(silentHangupTwiml());
+    if (call.callSid && params.get("CallSid") !== call.callSid) return xml(silentHangupTwiml());
     const base = getCallConfig().baseUrl;
     const lang = isLang(q.get("l")) ? (q.get("l") as "hi" | "mr") : isLang(call.language) ? call.language : "hi";
     // The menu webhook only fires after <Play> finished (TwiML is Play then Gather), so the approved audio was heard through.
@@ -50,6 +52,12 @@ export async function POST(req: Request) {
       case "play": {
         // The stage flips to "confirmed" atomically, so a duplicated confirm webhook cannot start a second playback.
         if (d.event === "confirmed" && !(await transition(key, ["queued", "answered"], "confirmed"))) return xml(silentHangupTwiml());
+        if (d.event === "confirmed") {
+          try {
+            const twiml = await registerApprovedCall({ prescriptionId: call.prescriptionId, revisionId: (await getStartContext(call.prescriptionId))?.currentRevisionId ?? "", callKey: key, from: getCallConfig().from, to: `+${call.to.replace(/\D/g, "")}`, direction: "outbound" });
+            if (twiml) { await logEvent(key, "conversation_connected", { language: d.lang }); return xml(twiml); }
+          } catch (e) { console.warn(`[calls] conversational handoff failed: ${(e as Error).message}`); }
+        }
         const url = await approvedAudioUrl(call.prescriptionId, d.lang, base);
         await logEvent(key, d.event, { language: d.lang, played: !!url });
         if (!url) return xml(unavailableTwiml());

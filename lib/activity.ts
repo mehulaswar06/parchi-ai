@@ -5,14 +5,14 @@
  */
 export type Tone = "neutral" | "green" | "amber" | "red" | "teal";
 
-export interface RawCall { key: string; stage: string; twilioStatus: string | null; createdAt: Date; started: { kind?: string; doseEventId?: string } | null }
+export interface RawCall { key: string; prescriptionId?: string; stage: string; twilioStatus: string | null; createdAt: Date; started: { kind?: string; doseEventId?: string } | null }
 export interface RawCallEvent { callKey: string; type: string; createdAt: Date; payload?: unknown }
 export interface RawAccessEvent { callSid: string; type: string; createdAt: Date }
 export interface RawAssistance { id: string; channel: string; message: string | null; status: string; createdAt: Date; resolvedAt: Date | null }
 export interface RawDose { id: string; medicineId: string; scheduledAt: Date | null; status: string; recordedAt: Date; medicineName: string | null; dose: string | null; current: boolean }
 
 export interface TimelineItem { type: string; label: string; tone: Tone; at: string }
-export interface CallView { key: string; kind: "reminder" | "followup"; doseEventId: string | null; status: { label: string; tone: Tone; terminal: boolean }; startedAt: string; timeline: TimelineItem[] }
+export interface CallView { key: string; kind: "reminder" | "followup"; direction: "incoming" | "outgoing"; prescriptionId: string | null; durationSeconds: number | null; concernSummary: string | null; helpRequested: boolean; callbackRequested: boolean; doseEventId: string | null; status: { label: string; tone: Tone; terminal: boolean }; startedAt: string; timeline: TimelineItem[] }
 export interface AccessSession { n: number; channel: "call" | "whatsapp"; startedAt: string; outcome: { label: string; tone: Tone }; events: TimelineItem[] }
 export interface AssistanceView { id: string; channel: string; message: string | null; open: boolean; createdAt: string; resolvedAt: string | null }
 export interface DoseView { id: string; medicine: string; dose: string | null; scheduledAt: string | null; status: string; label: string; tone: Tone; recordedAt: string; remindable: boolean }
@@ -26,6 +26,8 @@ const CALL_EVENT_LABELS: Record<string, [string, Tone]> = {
   prescription_playback_completed: ["Instructions played in full", "green"], dose_reported_taken: ["Patient reported dose taken", "green"], dose_reported_not_taken: ["Patient reported dose not taken", "amber"],
   assistance_requested: ["Patient asked for help", "red"], assistance: ["Patient asked for help", "red"], poll_timeout: ["Status check timed out", "amber"], reminder_played: ["Reminder played", "teal"],
   dose_unavailable: ["Dose no longer available", "amber"], goodbye: ["Call ended without an answer", "amber"], failed: ["Could not place the call", "red"], answered: ["Answered", "teal"],
+  conversation_connected: ["Conversation connected", "teal"], conversation_outcome: ["Conversation outcome saved", "green"], prescription_replay_requested: ["Instructions repeated", "teal"], callback_requested: ["Callback requested", "red"],
+  call_duration: ["Duration recorded", "neutral"],
 };
 const ACCESS_EVENT_LABELS: Record<string, [string, Tone]> = {
   call_started: ["Patient called Parchi Suno", "neutral"], language: ["Chose a language", "neutral"], code_ok: ["Code accepted", "green"], code_not_found: ["Code not recognised", "amber"],
@@ -60,9 +62,18 @@ export function shapeCalls(calls: RawCall[], events: RawCallEvent[]): CallView[]
   const evByCall = new Map<string, RawCallEvent[]>();
   for (const e of events) (evByCall.get(e.callKey) ?? evByCall.set(e.callKey, []).get(e.callKey)!).push(e);
   return [...calls].sort((a, b) => byTime(b, a)).map((c) => {
-    const timeline = (evByCall.get(c.key) ?? []).sort(byTime).map((e) => { const [label, tone] = callEventLabel(e.type); return { type: e.type, label, tone, at: iso(e.createdAt) }; });
+    const ev = (evByCall.get(c.key) ?? []).sort(byTime);
+    const timeline = ev.map((e) => { const [label, tone] = callEventLabel(e.type); return { type: e.type, label, tone, at: iso(e.createdAt) }; });
+    const outcome = ev.find((e) => e.type === "conversation_outcome")?.payload as { duration?: unknown; concernSummary?: unknown; helpRequested?: unknown; callbackRequested?: unknown } | undefined;
+    const completed = ev.find((e) => e.type === "call_completed")?.payload as { duration?: unknown } | undefined;
+    const durationEvent = ev.find((e) => e.type === "call_duration")?.payload as { duration?: unknown } | undefined;
     const reminder = c.started?.kind === "reminder";
-    return { key: c.key, kind: reminder ? "reminder" : "followup", doseEventId: reminder ? c.started?.doseEventId ?? null : null, status: callStatus(c.stage, c.twilioStatus), startedAt: iso(c.createdAt), timeline };
+    return { key: c.key, kind: reminder ? "reminder" : "followup", direction: c.started?.kind === "inbound" ? "incoming" : "outgoing", prescriptionId: c.prescriptionId ?? null,
+      durationSeconds: typeof outcome?.duration === "number" ? outcome.duration : typeof durationEvent?.duration === "number" ? durationEvent.duration : typeof completed?.duration === "number" ? completed.duration : null,
+      concernSummary: typeof outcome?.concernSummary === "string" ? outcome.concernSummary : null,
+      helpRequested: outcome?.helpRequested === true || ev.some((e) => e.type === "assistance_requested" || e.type === "assistance"),
+      callbackRequested: outcome?.callbackRequested === true || ev.some((e) => e.type === "callback_requested"),
+      doseEventId: reminder ? c.started?.doseEventId ?? null : null, status: callStatus(c.stage, c.twilioStatus), startedAt: iso(c.createdAt), timeline };
   });
 }
 

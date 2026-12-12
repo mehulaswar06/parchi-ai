@@ -9,6 +9,7 @@ import { latestAudioVersion } from "@/lib/db/audio";
 import { isDbConfigured } from "@/lib/db/client";
 import { createCall, getStartContext, logEvent, setCallSid, transition } from "@/lib/db/calls";
 import { guard } from "@/lib/rateLimit";
+import { DEMO_DOCTOR } from "@/lib/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -51,7 +52,7 @@ export async function POST(req: Request) {
     if ((await latestAudioVersion(ctx.currentRevisionId, lang)) === null) return fail(409, "no_audio", "Generate the approved audio for this revision first.");
 
     const key = randomBytes(12).toString("base64url");
-    await createCall({ key, prescriptionId: parsed.data.prescriptionId, to, started: { revisionId: ctx.currentRevisionId, language: lang } });
+    await createCall({ key, prescriptionId: parsed.data.prescriptionId, to, started: { kind: "prescription", direction: "outgoing", doctorId: DEMO_DOCTOR.id, revisionId: ctx.currentRevisionId, language: lang } });
     try {
       const callSid = await placeCall(to, `${cfg.baseUrl}/api/calls/twiml?k=${encodeURIComponent(key)}`, { statusCallbackUrl: `${cfg.baseUrl}/api/calls/result?k=${encodeURIComponent(key)}` });
       await setCallSid(key, callSid);

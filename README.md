@@ -6,7 +6,7 @@
 A doctor speaks in Hindi, Marathi, English or a mix. Parchi turns the dictation into a structured prescription draft, flags everything missing or ambiguous, waits for the doctor to review and sign, then produces a printable prescription and a patient-language voice message.
 
 > **Parchi records the doctor's words. It does not diagnose or prescribe.**
-> Hackathon prototype using **synthetic data only** — not a medical device, not for clinical use. No real messages or calls are ever sent.
+> Hackathon prototype using **synthetic data only** — not a medical device, not for clinical use. Provider-backed messages and calls are restricted to consented, allow-listed test numbers when enabled.
 
 **Live demo:** https://parchi-ai-971509146307.asia-south1.run.app · **Repository:** https://github.com/mehulaswar06/parchi-ai
 
@@ -40,13 +40,13 @@ Parchi lets the doctor keep doing what is fastest — speaking — and adds the 
 | Doctor confirmation | Demo identity + content fingerprint; any edit invalidates it | same |
 | Printable prescription | A5 PDF with SAMPLE / NOT FOR CLINICAL USE watermark | same |
 | Patient audio | Browser speech synthesis (clearly labelled fallback) | **ElevenLabs eleven_v3** Hindi & Marathi MP3 voice message |
-| WhatsApp message | **Preview only — never sent** | **Preview only — never sent** |
-| Follow-up phone check-in | **Simulation only — no call placed** | **Simulation only — no call placed** |
-| Parchi Suno (basic-phone call-in line) | **Proposed — shown on the landing page, not built** | **Proposed — not built** |
+| WhatsApp message | Local preview | Twilio send and signed Meta webhook paths, subject to provider setup and allow-list |
+| Follow-up phone check-in | On-screen simulation | Twilio outbound call and reminder IVR, subject to consent and allow-list |
+| Parchi Suno (basic-phone call-in line) | Unavailable | Twilio inbound PIN-verified IVR; conversational handoff is under configuration |
 
 ### Actual vs simulated delivery
 - **Real:** printable PDF download; real MP3 audio file you can play and download (with ElevenLabs configured).
-- **Simulated:** the WhatsApp screen is a local preview labelled *"WhatsApp preview — not sent."* The follow-up "call" is an on-screen simulation (press 1 / 2) labelled *"Simulation — no call placed."* **Parchi Suno** (call in, verify a prescription PIN, listen) is a *proposed* channel illustrated on the landing page; there is no phone number or telephony code. Parchi has **no** WhatsApp, SMS or telephony integration.
+- **Provider-backed when enabled:** Twilio outbound calls and an inbound prescription-PIN IVR exist. WhatsApp supports Twilio send and a signed Meta webhook. These paths use approved revisions, consent and demo allow-lists. The ElevenLabs conversational handoff is implemented behind a disabled flag; it requires agent, tool and webhook configuration and has not passed a live two-way call test. See [conversational call setup](docs/conversational-calls.md).
 
 ## End-to-end workflow
 
@@ -264,7 +264,7 @@ CI (`.github/workflows/ci.yml`) runs the tests, type check and build, then `dock
 - Browser-only mode keeps data in `localStorage` / IndexedDB (no sync). Cloud mode uses one shared access code for a synthetic demo environment — not per-user accounts or roles; concurrent editing of the same draft is last-write-wins (confirmation itself is protected by the reviewed fingerprint).
 - Generated patient audio stays on the device that created it; only its metadata is linked to the approved revision.
 - Rate limits are per server instance, not global.
-- WhatsApp delivery and telephony are **not implemented** — previews and simulations only.
+- Provider-backed WhatsApp and Twilio telephony require configured accounts and allow-listed synthetic test recipients. ElevenLabs two-way telephony is not live-verified.
 
 ## Safety & privacy notice
 

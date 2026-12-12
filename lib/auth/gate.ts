@@ -17,9 +17,11 @@ const PUBLIC_EXACT = new Set([
   "/", "/login", "/icon.svg", "/favicon.ico", "/robots.txt",
   "/api/auth/login", "/api/auth/logout",
   "/api/webhooks/whatsapp", // Meta X-Hub-Signature-256
+  "/api/webhooks/elevenlabs", // ElevenLabs timestamped HMAC
   "/api/whatsapp/twilio-inbound", "/api/whatsapp/twilio-status", // Twilio signature
-  "/api/calls/twiml", "/api/calls/gather", "/api/calls/result", "/api/calls/remind-twiml", "/api/calls/remind-gather", // Twilio signature
+  "/api/calls/twiml", "/api/calls/gather", "/api/calls/remind-twiml", "/api/calls/remind-gather", // Twilio signature
   "/api/inbound/voice", // Twilio signature (Parchi Suno)
+  "/api/calls/conversation/tool", // call-scoped signed bearer token
   "/api/worker/dispatch-due", // Bearer worker token
 ]);
 const PUBLIC_PREFIX = [
@@ -28,7 +30,8 @@ const PUBLIC_PREFIX = [
   "/api/whatsapp/media/", // unguessable, short-lived id fetched by Twilio
 ];
 
-export function classifyPath(pathname: string): GateDecision {
+export function classifyPath(pathname: string, method = "GET"): GateDecision {
+  if (pathname === "/api/calls/result") return method === "POST" ? "public" : "doctor";
   if (PUBLIC_EXACT.has(pathname)) return "public";
   if (PUBLIC_PREFIX.some((p) => pathname.startsWith(p))) return "public";
   if (!pathname.startsWith("/api/") && /\.[a-z0-9]{2,5}$/i.test(pathname)) return "public"; // static files in /public

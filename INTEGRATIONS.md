@@ -1,0 +1,25 @@
+# Parchi integrations
+
+Updated 2026-12-13. This is an architecture and verification map. Never put actual credential values here; `.env.local` is private and ignored.
+
+| Service | Current code path | Status and next check |
+| --- | --- | --- |
+| Neon Postgres | `lib/db/client.ts`, `lib/db/schema.ts`, `lib/data/backends/postgres.ts`; `POSTGRES_DB_URL` or `DATABASE_URL` | Migration reported complete; client/backend present. Verify live schema and database checks. |
+| Twilio Voice | `lib/calls/`, `app/api/calls/`; `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_VOICE_FROM`, `PARCHI_PUBLIC_BASE_URL` | Calls reported working. Verify current number/webhooks and real answered/no-answer paths. |
+| ElevenLabs speech | `lib/voice/`, `/api/voice/`; API key, STT/TTS flags, voice IDs | Existing dictation and patient audio paths. Live configuration not inspected here. |
+| ElevenLabs conversation | `lib/calls/conversation.ts`, `/api/calls/conversation/tool`, `/api/webhooks/elevenlabs` | Private draft agent created in dashboard; agent ID and local tool signing secret saved in ignored `.env.local`. Zero Retention Mode and μ-law 8000 Hz input/output observed. Existing API key still returns HTTP 401 for agents. Parchi tool, post-call webhook and its secret, publication, enable flag, and live two-way call remain pending. |
+| WhatsApp | `/api/whatsapp/send`, `lib/whatsapp/`, Twilio inbound/status routes, Meta webhook | Send reported working via Twilio. Allow-list, consent, approved revision, and provider callbacks exist in code. Meta template approval/setup pending; verify real status and reply. |
+| Google Cloud Run | `scripts/deploy-cloud-run.sh`, Dockerfile | Parchi project `parchi-ai-2026` has `parchi-ai` at `https://parchi-ai-owy3ad7zja-el.a.run.app` (ready revision `parchi-ai-00002-c9q`) and `parchi-round3-webhook` at its own service URL. Neither is this conversational build. Deployment helper references a missing `db:migrate` package script. |
+| Gemini | `lib/ai/`, `/api/extract`, `/api/correct` | Extraction/edit proposal paths; historical live checks reported in `.beads`, not rerun here. |
+
+## Telephone contract
+
+Keep Twilio as the phone transport and the existing call consent, access, and revision checks. ElevenLabs should receive only the approved instruction context needed for the call. Conversation tools may read the current approved dose/context and record an explicit response or help request; they must not create clinical advice or mutate the prescription. Store call status, bounded outcome flags, and a limited concern summary. Do not store full conversational recordings/transcripts in Parchi. Verify the provider's own retention setting separately.
+
+## WhatsApp contract
+
+`WHATSAPP_PROVIDER=twilio` is the default in code. Meta direct delivery requires approved utility templates and its own credentials and webhook setup. A send must use the stored latest approved revision, patient consent, and demo allow-list. A provider API success is distinct from delivered/read status; verify callbacks before reporting delivery.
+
+## Configuration hygiene
+
+Read `.env.example` for the older documented variables, then compare with current code. It lacks the new conversational variables. Keep credentials in local environment or Secret Manager, never in Git or these files. Treat references in README/deploy notes to Firestore or a nonexistent migration script as stale until checked.

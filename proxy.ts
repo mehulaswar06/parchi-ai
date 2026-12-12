@@ -18,7 +18,7 @@ export async function proxy(req: NextRequest) {
     if (!WEBHOOK_ONLY_PATHS.has(path)) return new NextResponse("Not found", { status: 404, headers: { "content-type": "text/plain", "cache-control": "no-store" } });
     return NextResponse.next();
   }
-  if (!gateEnabled() || classifyPath(path) === "public") return NextResponse.next();
+  if (!gateEnabled() || classifyPath(path, req.method) === "public") return NextResponse.next();
   if (await verifySessionToken(req.cookies.get(SESSION_COOKIE)?.value)) return NextResponse.next();
 
   if (path.startsWith("/api/")) {

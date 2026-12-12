@@ -6,7 +6,7 @@ import { Activity, AlertTriangle, Phone } from "lucide-react";
 import { DoseReminderDialog } from "@/components/DoseReminderDialog";
 import { Badge, Button, Card, Empty, Loading, SectionTitle, fmtDateTime } from "@/components/ui";
 import type { ActivityResponse, DoseView, TimelineItem } from "@/lib/activity";
-import { useDB } from "@/lib/store";
+import { isConfirmed, useDB } from "@/lib/store";
 
 type State = { kind: "idle" } | { kind: "loading" } | { kind: "ready"; data: ActivityResponse } | { kind: "unavailable"; message: string } | { kind: "error"; message: string };
 
@@ -31,6 +31,7 @@ function ActivityView() {
   const patientId = params.get("patient") ?? "";
   const [state, setState] = useState<State>({ kind: "idle" });
   const [remind, setRemind] = useState<DoseView | null>(null);
+  const [actionMessage, setActionMessage] = useState("");
 
   const load = useCallback(async (quiet = false) => {
     if (!patientId) { setState({ kind: "idle" }); return; }
@@ -45,17 +46,32 @@ function ActivityView() {
   }, [patientId]);
   useEffect(() => { void load(); }, [load]);
 
+  const callPatient = async () => {
+    const rx = db?.prescriptions.find((r) => r.patientId === patientId && isConfirmed(r));
+    if (!rx) { setActionMessage("Confirm a prescription before calling."); return; }
+    const res = await fetch("/api/calls/start", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ prescriptionId: rx.id, consent: true }) });
+    const body = await res.json().catch(() => ({}));
+    setActionMessage(res.ok ? "Call requested. Refresh activity to see its status." : body.error ?? "Call could not be started.");
+    if (res.ok) void load(true);
+  };
+  const resolve = async (requestId: string) => {
+    const res = await fetch("/api/activity/assistance/resolve", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ patientId, requestId }) });
+    setActionMessage(res.ok ? "Request resolved." : "Could not resolve the request.");
+    if (res.ok) void load(true);
+  };
+
   if (!db) return <Loading />;
   const patient = db.patients.find((p) => p.id === patientId);
 
   return (
     <div className="space-y-6">
-      <SectionTitle eyebrow="Calls, access, assistance, adherence" title="Patient activity" action={
+      <SectionTitle eyebrow="Calls, access, assistance, adherence" title="Patient 360" action={
         <select aria-label="Choose a patient" className="rounded-xl border border-line bg-white px-3 py-2 text-sm" value={patientId} onChange={(e) => router.replace(e.target.value ? `/activity?patient=${encodeURIComponent(e.target.value)}` : "/activity")}>
           <option value="">Choose a patient…</option>
           {db.patients.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
       } />
+      {patientId && <div className="flex items-center gap-3"><Button onClick={() => void callPatient()}><Phone className="h-4 w-4" /> Call patient</Button>{actionMessage && <p role="status" className="text-sm text-muted">{actionMessage}</p>}</div>}
 
       {state.kind === "idle" && <Empty icon={<Activity className="h-6 w-6" />} title="Choose a patient" body="See their calls, inbound access, assistance requests and dose adherence." />}
       {state.kind === "loading" && <Loading label="Loading activity…" />}
@@ -77,6 +93,7 @@ function ActivityView() {
                     <li key={r.id} className={`rounded-xl border p-3 text-sm ${r.open ? "border-red-200 bg-red-50" : "border-line"}`}>
                       <div className="flex items-center justify-between gap-2"><Badge tone={r.open ? "red" : "green"}>{r.open ? "Open" : "Resolved"}</Badge><span className="text-xs text-muted">{r.channel} · {fmtDateTime(r.createdAt)}</span></div>
                       {r.message && <p className="mt-1.5">{r.message}</p>}
+                      {r.open && <Button variant="secondary" className="mt-2 px-3 py-1.5 text-xs" onClick={() => void resolve(r.id)}>Mark resolved</Button>}
                     </li>
                   ))}
                 </ul>
@@ -105,15 +122,18 @@ function ActivityView() {
             </Card>
 
             <Card className="p-5">
-              <h3 className="font-display text-lg font-semibold text-teal-950">Outbound calls</h3>
+              <h3 className="font-display text-lg font-semibold text-teal-950">Calls · {d.calls.length} total · {d.calls.filter((c) => c.direction === "incoming").length} incoming · {d.calls.filter((c) => c.direction === "outgoing").length} outgoing</h3>
               {d.calls.length === 0 ? <p className="mt-2 text-sm text-muted">No calls placed.</p> : (
                 <ul className="mt-3 space-y-3">
                   {d.calls.map((c) => (
                     <li key={c.key} className="rounded-xl border border-line p-3">
                       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-sm font-medium text-teal-950">{c.kind === "reminder" ? "Dose reminder" : "Follow-up"} · {fmtDateTime(c.startedAt)}</span>
+                        <span className="text-sm font-medium text-teal-950">{c.direction === "incoming" ? "Incoming" : "Outgoing"} {c.kind === "reminder" ? "dose reminder" : "prescription call"} · {fmtDateTime(c.startedAt)}</span>
                         <Badge tone={c.status.tone}>{c.status.label}</Badge>
                       </div>
+                      <p className="text-xs text-muted">Prescription {c.prescriptionId ?? "—"} · Duration {c.durationSeconds === null ? "pending" : `${Math.floor(c.durationSeconds / 60)}m ${c.durationSeconds % 60}s`}</p>
+                      {c.concernSummary && <p className="mt-2 text-sm">Concern: {c.concernSummary}</p>}
+                      {(c.helpRequested || c.callbackRequested) && <p className="mt-1 text-xs text-red-700">{c.helpRequested ? "Assistance requested" : ""}{c.helpRequested && c.callbackRequested ? " · " : ""}{c.callbackRequested ? "Callback requested" : ""}</p>}
                       <Timeline items={c.timeline} />
                     </li>
                   ))}

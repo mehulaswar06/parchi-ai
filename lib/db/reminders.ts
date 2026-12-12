@@ -9,7 +9,7 @@ import { assistanceRequests, callEvents, doseEvents, patients, prescriptions, re
 /** Everything /api/calls/remind needs to validate one dose event. */
 export async function getDoseContext(doseEventId: string) {
   const [row] = await getDb().select({
-    doseStatus: doseEvents.status, prescriptionId: doseEvents.prescriptionId, medicineId: doseEvents.medicineId,
+    doseStatus: doseEvents.status, scheduledAt: doseEvents.scheduledAt, prescriptionId: doseEvents.prescriptionId, medicineId: doseEvents.medicineId,
     rxStatus: prescriptions.status, currentRevisionId: prescriptions.currentRevisionId,
     patientId: patients.id, phone: patients.phone, consent: patients.consent, language: patients.language,
   }).from(doseEvents).innerJoin(prescriptions, eq(prescriptions.id, doseEvents.prescriptionId)).innerJoin(patients, eq(patients.id, prescriptions.patientId)).where(eq(doseEvents.id, doseEventId)).limit(1);

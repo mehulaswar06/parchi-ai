@@ -36,6 +36,8 @@ jobs:
         run: npm run test:edits
       - name: Doctor auth gate tests
         run: npm run test:auth
+      - name: Conversational call boundary tests
+        run: npm run test:conversation
       - name: TypeScript
         run: npx tsc --noEmit
       - name: Production build (no API keys)

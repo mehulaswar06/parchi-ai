@@ -39,14 +39,14 @@ export async function placeCall(to: string, url: string, opts: { statusCallbackU
 }
 
 /** Reads one call's current state (used by the status poller). Short timeout; errors never include the auth token. */
-export async function fetchCallStatus(callSid: string): Promise<{ status: string; answeredBy: string | null }> {
+export async function fetchCallStatus(callSid: string): Promise<{ status: string; answeredBy: string | null; duration: number | null }> {
   const { sid, token } = getCallConfig();
   const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(sid)}/Calls/${encodeURIComponent(callSid)}.json`, {
     headers: { authorization: `Basic ${Buffer.from(`${sid}:${token}`).toString("base64")}` },
     cache: "no-store",
     signal: AbortSignal.timeout(CALL_LIMITS.pollTimeoutMs),
   });
-  const body = (await res.json().catch(() => ({}))) as { status?: string; answered_by?: string | null };
+  const body = (await res.json().catch(() => ({}))) as { status?: string; answered_by?: string | null; duration?: string | null };
   if (!res.ok || !body.status) throw new CallError(`Twilio status fetch failed (HTTP ${res.status}).`, 502, String(res.status));
-  return { status: body.status, answeredBy: body.answered_by ?? null };
+  return { status: body.status, answeredBy: body.answered_by ?? null, duration: body.duration && /^\d+$/.test(body.duration) ? Math.min(86400, Number(body.duration)) : null };
 }

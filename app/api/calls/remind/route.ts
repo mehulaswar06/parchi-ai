@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getCallConfig } from "@/lib/calls/config";
+import { DEMO_DOCTOR } from "@/lib/types";
 import { isLang } from "@/lib/calls/flow";
 import { isOpenDose, revisionIdOfDose } from "@/lib/calls/reminder";
 import { CallError, placeCall } from "@/lib/calls/twilio";
@@ -46,7 +47,7 @@ export async function POST(req: Request) {
 
     const lang = isLang(ctx.language) ? ctx.language : "hi";
     const key = randomBytes(12).toString("base64url");
-    await createCall({ key, prescriptionId: ctx.prescriptionId, to, started: { kind: "reminder", doseEventId, revisionId: ctx.currentRevisionId, language: lang } });
+    await createCall({ key, prescriptionId: ctx.prescriptionId, to, started: { kind: "reminder", direction: "outgoing", doctorId: DEMO_DOCTOR.id, doseEventId, revisionId: ctx.currentRevisionId, language: lang } });
     try {
       const callSid = await placeCall(to, `${cfg.baseUrl}/api/calls/remind-twiml?k=${encodeURIComponent(key)}`, { statusCallbackUrl: `${cfg.baseUrl}/api/calls/result?k=${encodeURIComponent(key)}` });
       await setCallSid(key, callSid);

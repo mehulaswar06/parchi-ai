@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { UNANSWERED_STATUSES } from "@/lib/calls/flow";
 import { verifiedTwilioRequest } from "@/lib/calls/verify";
-import { getCallStatus, pollTwilioStatus, recordTwilioStatus } from "@/lib/db/calls";
+import { getCallContext, getCallStatus, pollTwilioStatus, recordTwilioStatus } from "@/lib/db/calls";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -29,7 +29,11 @@ export async function POST(req: Request) {
   const key = new URL(req.url).searchParams.get("k") ?? "";
   const status = params.get("CallStatus") ?? "";
   try {
-    if (UNANSWERED_STATUSES.includes(status) || status === "completed") await recordTwilioStatus(key, status);
+    const call = await getCallContext(key);
+    if (!call || (call.callSid && call.callSid !== params.get("CallSid"))) return new Response(null, { status: 204 });
+    const rawDuration = params.get("CallDuration");
+    const duration = rawDuration && /^\d+$/.test(rawDuration) ? Math.min(86400, Number(rawDuration)) : null;
+    if (UNANSWERED_STATUSES.includes(status) || status === "completed") await recordTwilioStatus(key, status, { duration });
   } catch (e) { console.warn(`[calls] status callback error: ${(e as Error).name}`); }
   return new Response(null, { status: 204 });
 }

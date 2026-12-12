@@ -31,10 +31,17 @@ export async function createCall(c: { key: string; prescriptionId: string; to: s
 /** The call plus its patient's id and preferred language. */
 export async function getCallContext(key: string) {
   const [row] = await getDb().select({
-    key: calls.key, prescriptionId: calls.prescriptionId, stage: calls.stage, attempts: calls.attempts,
+    key: calls.key, prescriptionId: calls.prescriptionId, stage: calls.stage, attempts: calls.attempts, to: calls.to, callSid: calls.callSid,
     patientId: patients.id, language: patients.language,
   }).from(calls).innerJoin(prescriptions, eq(prescriptions.id, calls.prescriptionId)).innerJoin(patients, eq(patients.id, prescriptions.patientId)).where(eq(calls.key, key)).limit(1);
   return row ?? null;
+}
+
+export async function getCallStartedRevision(key: string): Promise<string | null> {
+  const [row] = await getDb().select({ payload: callEvents.payload }).from(callEvents)
+    .where(and(eq(callEvents.callKey, key), eq(callEvents.type, "started"))).limit(1);
+  const revisionId = (row?.payload as { revisionId?: unknown } | null)?.revisionId;
+  return typeof revisionId === "string" ? revisionId : null;
 }
 
 /** Atomic compare-and-set on the stage. Returns false when the call was not in one of `from`. */
@@ -69,10 +76,11 @@ async function logEventOnce(key: string, id: string, type: string, payload?: Rec
 }
 
 /** Records a Twilio call status exactly once (one call_events row per status) and moves calls.stage. Safe to call repeatedly / concurrently. */
-export async function recordTwilioStatus(key: string, status: string, extra: { answeredBy?: string | null } = {}) {
+export async function recordTwilioStatus(key: string, status: string, extra: { answeredBy?: string | null; duration?: number | null } = {}) {
   await getDb().update(calls).set({ twilioStatus: status, updatedAt: new Date() }).where(eq(calls.key, key));
   const type = eventTypeFor(status);
-  if (type) await logEventOnce(key, statusEventId(key, status), type, extra.answeredBy ? { answeredBy: extra.answeredBy } : undefined);
+  if (type) await logEventOnce(key, statusEventId(key, status), type, { ...(extra.answeredBy ? { answeredBy: extra.answeredBy } : {}), ...(typeof extra.duration === "number" ? { duration: extra.duration } : {}) });
+  if (status === "completed" && typeof extra.duration === "number") await logEventOnce(key, `${key}:duration`, "call_duration", { duration: extra.duration });
   const eff = stageEffect(status);
   const moved = eff ? await transition(key, eff.from, eff.to) : false;
   if (moved && eff?.to === "no_response") await markReminderCallNoResponse(key).catch(() => undefined);
@@ -108,6 +116,6 @@ export async function pollTwilioStatus(key: string) {
   if (claimed.length === 0) return;
   try {
     const r = await fetchCallStatus(c.callSid);
-    if (r.status !== c.status) await recordTwilioStatus(key, r.status, { answeredBy: r.answeredBy });
+    if (r.status !== c.status || (r.status === "completed" && r.duration !== null)) await recordTwilioStatus(key, r.status, { answeredBy: r.answeredBy, duration: r.duration });
   } catch (e) { console.warn(`[calls] status poll error: ${(e as Error).name}`); }
 }

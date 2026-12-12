@@ -23,7 +23,8 @@ start() {
     PARCHI_WORKER_TOKEN=${PARCHI_WORKER_TOKEN:-local-http-check-worker-token-0123456789abcdef} \
     PORT=$PORT npx next start -p "$PORT" >/tmp/parchi-http-check.log 2>&1 &
   else
-    env -u PARCHI_DATA_MODE PORT=$PORT npx next start -p "$PORT" >/tmp/parchi-http-check.log 2>&1 &
+    # Keyless demo: no data mode and no doctor passcode (an empty value overrides any .env.local).
+    PARCHI_DATA_MODE= PARCHI_DOCTOR_PASSCODE= PORT=$PORT npx next start -p "$PORT" >/tmp/parchi-http-check.log 2>&1 &
   fi
   SERVER=$!
   for _ in $(seq 1 60); do curl -sf "$BASE/api/data/status" >/dev/null 2>&1 && return; sleep 0.5; done

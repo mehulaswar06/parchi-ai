@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react";
 import type { DraftState, Language, Patient, Prescription } from "./types";
 import { fingerprint } from "./validate";
 import { purgePatientAudio } from "./voice/patientAudio";
+import { reopenOnServer } from "./confirmClient";
 import { backfillRevision, planAudioRef, planConfirm, planDraftPatch, planReopen, type Rejection } from "./data/approval";
 import { newId, type PrescriptionRevision } from "./data/models";
 import { seedData } from "./data/seed";
@@ -286,6 +287,7 @@ export const actions = {
     const d = db();
     const rx = d.prescriptions.find((r) => r.id === id);
     if (!rx) return;
+    if (rx.status === "confirmed") reopenOnServer(id); // server store stops serving the old revision too
     const changes = change ? [...rx.changes, { ...change, id: newId("c").slice(2, 14), at: now(), seen: false }] : rx.changes;
     const plan = planDraftPatch(rx, revisionsOf(d, id), eventsOf(d, id), { draft: fn(structuredClone(rx.draft)), changes }, now(), schedulesOf(d, id));
     if (!plan.ok) return;
@@ -328,6 +330,7 @@ export const actions = {
     const d = db();
     const plan = planReopen(d.prescriptions.find((r) => r.id === id) ?? null, revisionsOf(d, id), eventsOf(d, id), now(), schedulesOf(d, id));
     if (!plan.ok) return;
+    reopenOnServer(id);
     commit({ ...applyWrites(d, plan.writes), prescriptions: d.prescriptions.map((r) => (r.id === id ? plan.rx : r)) });
     if (state.mode === "cloud") void enqueue(() => api<Writes>("POST", `/prescriptions/${id}/reopen`)).then((r) => r.ok && mergeWrites(r.data));
   },

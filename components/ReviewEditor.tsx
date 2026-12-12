@@ -1,11 +1,15 @@
 "use client";
 
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { AlertOctagon, AlertTriangle, BadgeCheck, CheckCircle2, Keyboard, Loader2, Mic, Plus, ShieldCheck, Trash2, Undo2, X } from "lucide-react";
 import { refreshMatch, viewMatch } from "@/lib/medicines/draftMatch";
 import { applyForm } from "@/lib/medicines/form";
-import { calculateQuantity } from "@/lib/medicines/quantity";
-import { correctionContext, resolveAiCorrection } from "@/lib/ai/correctionAi";
+import { applyEditOperations, correctionToOperation, previewEditOperations, type EditOperation, type EditPreview } from "@/lib/edits/operations";
+import { parseEditUtterance } from "@/lib/edits/parse";
+import { collectClarifications } from "@/lib/edits/clarify";
+import type { QuantityResult } from "@/lib/medicines/quantity";
+import { correctionContext } from "@/lib/ai/correctionAi";
+import { resolveAiOperations } from "@/lib/ai/editOpsAi";
 import { parseCorrection, type CorrectionResult } from "@/lib/correction";
 import { uid } from "@/lib/parser";
 import { actions } from "@/lib/store";
@@ -14,6 +18,7 @@ import { DEMO_DOCTOR, SAMPLE_CORRECTION, type DraftMedicine, type DraftState, ty
 import { fmtSeconds, hasDevanagari, useVoiceInput } from "@/lib/voice/useVoiceInput";
 import { blockers, ingredientLabel, validateDraft, type Issue } from "@/lib/validate";
 import { DOSE_PRESETS, FREQUENCIES, TIMINGS, frequencyByLabel } from "@/lib/vocab";
+import { ClarificationPanel } from "./ClarificationPanel";
 import { MedicinePanel } from "./MedicinePanel";
 import { MicButton } from "./MicButton";
 import { Badge, Button, Card, SectionTitle } from "./ui";
@@ -78,6 +83,7 @@ export function ReviewEditor({ rx, patient, onIssued }: { rx: Prescription; pati
     <RxCtx.Provider value={rx.id}>
     <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
       <div className="space-y-6">
+        <ClarificationPanel rx={rx} />
         <Card className="overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-5 py-3">
             <span className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide text-amber-900">
@@ -428,33 +434,71 @@ let aiHealth: Promise<{ enabled: boolean; model: string }> | null = null;
 const loadAiHealth = () =>
   (aiHealth ??= fetch("/api/health/ai", { cache: "no-store" }).then((r) => r.json()).catch(() => ({ enabled: false, model: "" })));
 
-function CorrectionBox({ rx, onApplied }: { rx: Prescription; onApplied: () => void }) {
+/**
+ * Voice/text correction with preview. On a CONFIRMED prescription (`confirmed`), nothing changes until the doctor
+ * applies the previewed edit; applying reopens it as a draft through the store (the approved revision stays unchanged
+ * in history, its schedules/future doses are superseded, generated patient audio is discarded) and renewed
+ * confirmation is required before any new PDF, audio, code or reminder.
+ */
+export function CorrectionBox({ rx, onApplied, confirmed = false }: { rx: Prescription; onApplied: () => void; confirmed?: boolean }) {
   const [text, setText] = useState("");
   const [result, setResult] = useState<CorrectionResult | null>(null);
+  const said = useRef("");
+  /** The interpreted correction as structured edit operations (previewed, then applied through the one apply path). */
+  /**
+   * Operations recognised deterministically: add/remove, several edits in one utterance, or an ambiguous target.
+   * Each one is previewed and can be applied or skipped on its own. Single field corrections keep the existing path.
+   */
+  const [addRemove, setAddRemove] = useState<EditOperation[] | null>(null);
+  const [skipped, setSkipped] = useState<Set<string>>(new Set());
+  const [notice, setNotice] = useState<string | null>(null);
+  const ops = useMemo(() => addRemove ? addRemove.filter((o) => !o.requiresClarification && !skipped.has(o.id)) : (result?.ok ? [correctionToOperation(result, said.current, rx.draft)] : []), [addRemove, skipped, result, rx.draft]);
+  const preview = useMemo(() => (ops.length ? previewEditOperations(rx, ops) : null), [ops, rx]);
   const [interpreting, setInterpreting] = useState(false);
   const [ai, setAi] = useState<{ enabled: boolean; model: string } | null>(null);
   const speech = useVoiceInput("hi-IN");
   useEffect(() => { let live = true; loadAiHealth().then((h) => live && setAi(h)); return () => { live = false; }; }, []);
   // A preview is only valid for the draft it was computed against.
-  useEffect(() => { setResult(null); }, [rx.draft]);
+  useEffect(() => { setResult(null); setAddRemove(null); }, [rx.draft]);
 
   /** Gemini proposes; resolveAiCorrection validates against the current draft; the doctor approves. */
   const check = async (t = text) => {
-    const said = t.trim();
-    if (!said) return;
-    if (!ai?.enabled) { setResult({ ...parseCorrection(said, rx.draft), source: "local" }); return; }
+    const utterance = t.trim();
+    if (!utterance) return;
+    said.current = utterance;
+    // Medicines with open questions give an unnamed answer ("Ek goli, din mein do baar, paanch din") its context.
+    const openFields = Object.fromEntries(collectClarifications(rx).flatMap((g) => (g.medId ? [[g.medId, g.items.map((i) => i.field)]] : [])));
+    const local = parseEditUtterance(utterance, rx.draft, { openFields });
+    const structural = local.length > 1 || local.some((o) => o.operation === "ADD_MEDICINE" || o.operation === "REMOVE_MEDICINE" || o.fieldChanges.length > 1
+      || (o.requiresClarification && /^(More than one medicine|Which medicine are these details)/.test(o.clarificationQuestion ?? "")));
+    const confident = structural && local.every((o) => !o.requiresClarification);
+    setSkipped(new Set());
+    setNotice(null);
+    // Deterministic, fully-resolved multi-operation edits need no AI. Otherwise Gemini proposes (if enabled).
+    const useLocal = (why: string | null) => {
+      setAddRemove(structural ? local : null);
+      if (structural) { setResult(null); setNotice(why); return; }
+      const one = parseCorrection(utterance, rx.draft);
+      setResult(why
+        ? (one.ok ? { ...one, source: "local", notice: why } : { ok: false, source: "local", error: `${why} ${one.error}` })
+        : { ...one, source: "local" });
+    };
+    if (confident || !ai?.enabled) { useLocal(null); return; }
     setInterpreting(true);
     setResult(null);
+    setAddRemove(null);
     try {
-      const res = await fetch("/api/correct", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ correction: said, draft: correctionContext(rx.draft) }) });
+      const res = await fetch("/api/correct", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ correction: utterance, draft: { ...correctionContext(rx.draft), open_questions: openFields } }) });
       const j = await res.json().catch(() => ({ error: `Unexpected response (HTTP ${res.status}).` }));
-      if (res.ok) setResult(resolveAiCorrection(j.correction, rx.draft, said, j.model));
-      else {
+      if (res.ok) {
+        // Gemini proposes; resolveAiOperations re-validates every operation against the current draft.
+        const r = resolveAiOperations({ operations: j.operations }, rx.draft, utterance, j.model, openFields);
+        if (r.single) setResult(r.single);
+        else if (r.ops.length) setAddRemove(r.ops);
+        else setResult({ ok: false, source: "gemini", error: r.error ?? "No change was found." });
+      } else {
         // Gemini failed: only fall back to the deterministic local parser, and say so.
-        const local = parseCorrection(said, rx.draft);
-        setResult(local.ok
-          ? { ...local, source: "local", notice: `AI unavailable (${j.error ?? "error"}). Interpreted offline instead — check carefully.` }
-          : { ok: false, source: "local", error: `This correction could not be interpreted (${j.error ?? "error"}). ${local.error}` });
+        useLocal(`AI unavailable (${j.error ?? "error"}). Interpreted offline instead — check carefully.`);
       }
     } catch {
       setResult({ ok: false, error: "Could not reach the server to interpret the correction." });
@@ -464,27 +508,18 @@ function CorrectionBox({ rx, onApplied }: { rx: Prescription; onApplied: () => v
   };
 
   const apply = () => {
-    if (!result?.ok) return;
-    const r = result;
-    actions.editDraft(
-      rx.id,
-      (d) => {
-        if (r.field === "follow_up_days") { d.follow_up_days = r.value as number; return d; }
-        const m = d.medicines.find((x) => x.id === r.medId);
-        if (!m) return d;
-        (m as unknown as Record<string, unknown>)[r.field] = r.value;
-        for (const rel of r.related ?? []) (m as unknown as Record<string, unknown>)[rel.field] = rel.value;
-        m.clarify = m.clarify.filter((c) => c.field !== r.field && !(r.related ?? []).some((x) => x.field === c.field));
-        if (r.field === "dosageForm" || r.related?.some((x) => x.field === "dosageForm")) m.dosageFormSource = "doctor_selected";
-        if (r.field === "dose") Object.assign(m, applyForm(m, viewMatch(m).effective));
-        if (r.field === "name") Object.assign(m, refreshMatch({ ...m, nameVerified: false }));
-        if (r.field === "strength") Object.assign(m, refreshMatch(m, { keepDecision: true }));
-        return d;
-      },
-      { medId: r.medId, field: r.field, before: r.before, after: r.after, via: "voice/text correction" },
-    );
+    if (!ops.length || ops.some((o) => o.requiresClarification)) return; // (multi-op: clarification ops are excluded from `ops`)
+    const first = ops[0];
+    const main = first.fieldChanges[0];
+    const change = first.operation === "ADD_MEDICINE"
+      ? { medId: null, field: "medicine", before: "—", after: `added ${first.proposedMedicine!.name}` }
+      : first.operation === "REMOVE_MEDICINE"
+        ? { medId: null, field: "medicine", before: first.targetName ?? "medicine", after: "removed" }
+        : { medId: first.targetMedicineId, field: main.field, before: main.before, after: main.after };
+    actions.editDraft(rx.id, (d) => applyEditOperations(d, ops).draft, { ...change, via: "voice/text correction" });
     setText("");
     setResult(null);
+    setAddRemove(null);
     onApplied();
   };
 
@@ -496,7 +531,7 @@ function CorrectionBox({ rx, onApplied }: { rx: Prescription; onApplied: () => v
         <MicButton size="sm" listening={speech.listening} disabled={busy || !speech.ready || speech.supported === false} level={speech.level} label={speech.listening ? "Stop" : "Speak a correction"}
           onClick={() => (speech.listening ? speech.stop() : speech.start((t) => { setText(t); void check(t); speech.stop(); }))} />
         <div className="flex-1">
-          <input className="field" value={text} placeholder="e.g. Azithromycin teen din nahi, paanch din" onChange={(e) => { setText(e.target.value); setResult(null); }} onKeyDown={(e) => e.key === "Enter" && !busy && void check()} />
+          <input className="field" value={text} placeholder="e.g. Azithromycin teen din nahi, paanch din" onChange={(e) => { setText(e.target.value); setResult(null); setAddRemove(null); }} onKeyDown={(e) => e.key === "Enter" && !busy && void check()} />
         </div>
       </div>
       <p className="mt-2 text-xs text-muted" aria-live="polite">
@@ -511,6 +546,49 @@ function CorrectionBox({ rx, onApplied }: { rx: Prescription; onApplied: () => v
         <Button variant="secondary" className="px-3 py-1.5 text-xs" onClick={() => void check()} disabled={!text.trim() || busy}><Keyboard className="h-3.5 w-3.5" /> Preview change</Button>
         <Button variant="ghost" className="px-3 py-1.5 text-xs" disabled={busy} onClick={() => { setText(SAMPLE_CORRECTION); void check(SAMPLE_CORRECTION); }}><Mic className="h-3.5 w-3.5" /> Try sample correction</Button>
       </div>
+      {addRemove && (
+        <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm">
+          {addRemove.length > 1 && <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">{addRemove.length} separate changes — apply or skip each</p>}
+          {addRemove.map((op) => (
+            <div key={op.id} className={`mb-2 rounded-lg ${addRemove.length > 1 ? "border border-amber-200 bg-white/60 p-2" : ""} ${skipped.has(op.id) ? "opacity-50" : ""}`}>
+              {addRemove.length > 1 && !op.requiresClarification && (
+                <label className="mb-1 flex items-center gap-2 text-xs font-semibold text-teal-950">
+                  <input type="checkbox" className="h-4 w-4 accent-emerald-600" checked={!skipped.has(op.id)} onChange={(e) => { const n = new Set(skipped); if (e.target.checked) n.delete(op.id); else n.add(op.id); setSkipped(n); }} />
+                  Include this change
+                </label>
+              )}
+              {(op.operation === "UPDATE_MEDICINE" || op.operation === "CLARIFY_FIELD") && op.fieldChanges.length > 0 && (
+                <div>
+                  <p className="font-semibold text-teal-950">{op.targetName} · {op.fieldChanges.map((f) => f.label).join(", ")}</p>
+                  {op.fieldChanges.map((f) => <p key={f.field} className="text-xs"><span className="text-muted">{f.label}:</span> <s className="text-red-700">{f.before}</s> → <strong className="text-emerald-800">{f.after}</strong></p>)}
+                </div>
+              )}
+              {op.operation === "ADD_MEDICINE" && op.proposedMedicine && (
+                <p><span className="font-semibold text-emerald-800">Add new medicine:</span>{" "}
+                  <strong className="text-teal-950">{op.proposedMedicine.name}</strong>
+                  {[op.proposedMedicine.strength, op.proposedMedicine.dose, op.proposedMedicine.frequency, op.proposedMedicine.duration_days ? `${op.proposedMedicine.duration_days} days` : null].filter(Boolean).map((x) => ` · ${x}`).join("")}
+                </p>
+              )}
+              {op.operation === "REMOVE_MEDICINE" && op.targetName && (
+                <p><span className="font-semibold text-red-800">Remove medicine:</span> <strong className="text-teal-950">{op.targetName}</strong></p>
+              )}
+              {op.requiresClarification && <p className="mt-1 font-semibold text-red-800">{op.clarificationQuestion}</p>}
+            </div>
+          ))}
+          {preview && <QuantityDelta preview={preview} />}
+          {confirmed && <ReopenNotice />}
+          {notice && <p className="mt-1 text-xs text-amber-900">{notice}</p>}
+          <p className="mt-1 text-xs text-muted">{addRemove.some((o) => o.source === "gemini") ? "AI-interpreted, checked against the draft." : "Interpreted offline."} Only the changes shown are applied; other medicines are not changed. You will need to confirm the prescription again.</p>
+          <div className="mt-2 flex gap-2">
+            {ops.some((o) => o.operation === "REMOVE_MEDICINE") ? (
+              <Button variant="danger" className="px-3 py-1.5 text-xs" disabled={!ops.length} onClick={apply}>{ops.length > 1 ? `Apply ${ops.length} changes (incl. removal)` : "Confirm removal"}</Button>
+            ) : (
+              <Button className="px-3 py-1.5 text-xs" disabled={!ops.length} onClick={apply}>{ops.length > 1 ? `Apply ${ops.length} changes` : ops[0]?.operation === "ADD_MEDICINE" ? "Add medicine" : "Apply change"}</Button>
+            )}
+            <Button variant="ghost" className="px-3 py-1.5 text-xs" onClick={() => setAddRemove(null)}>Cancel</Button>
+          </div>
+        </div>
+      )}
       {result && !result.ok && (
         <p role="alert" className={`mt-3 rounded-lg px-3 py-2 text-sm ${result.clarify ? "border border-amber-200 bg-amber-50 text-amber-900" : "bg-red-50 text-red-800"}`}>
           {result.clarify && <strong className="block">Clarification needed — nothing was changed</strong>}
@@ -524,14 +602,16 @@ function CorrectionBox({ rx, onApplied }: { rx: Prescription; onApplied: () => v
           {result.related?.map((rel) => (
             <p key={rel.field} className="mt-1 text-xs"><span className="font-semibold text-teal-950">Also {rel.fieldLabel.toLowerCase()}:</span> <s className="text-red-700">{rel.before}</s> → <strong className="text-emerald-800">{rel.after}</strong></p>
           ))}
-          <QuantityDelta rx={rx} result={result} />
+          {preview && <QuantityDelta preview={preview} />}
+          {ops.some((o) => o.requiresClarification) && <p className="mt-1 text-xs font-semibold text-red-800">{ops.find((o) => o.requiresClarification)!.clarificationQuestion}</p>}
           {result.evidence && <p className="mt-1 text-xs text-muted">Doctor said: “{result.evidence}”</p>}
           {result.notice && <p className="mt-1 text-xs text-amber-900">{result.notice}</p>}
+          {confirmed && <ReopenNotice />}
           <p className="mt-1 text-xs text-muted">
             {result.source === "gemini" ? "AI-interpreted correction." : "Interpreted offline."} {result.related?.length ? "Only the fields shown will change." : "Only this field will change."} You will need to confirm again.
           </p>
           <div className="mt-2 flex gap-2">
-            <Button className="px-3 py-1.5 text-xs" onClick={apply}>Apply change</Button>
+            <Button className="px-3 py-1.5 text-xs" disabled={ops.some((o) => o.requiresClarification)} onClick={apply}>Apply change</Button>
             <Button variant="ghost" className="px-3 py-1.5 text-xs" onClick={() => setResult(null)}>Cancel</Button>
           </div>
         </div>
@@ -540,19 +620,29 @@ function CorrectionBox({ rx, onApplied }: { rx: Prescription; onApplied: () => v
   );
 }
 
-/** Shows how an approved-but-not-yet-applied correction changes the course total. */
-function QuantityDelta({ rx, result }: { rx: Prescription; result: Extract<CorrectionResult, { ok: true }> }) {
-  const m = rx.draft.medicines.find((x) => x.id === result.medId);
-  if (!m || !["dose", "frequency", "duration_days", "dosageForm"].includes(result.field as string)) return null;
-  const before = calculateQuantity(m);
-  const patched = { ...m, [result.field]: result.value } as DraftMedicine;
-  for (const rel of result.related ?? []) (patched as unknown as Record<string, unknown>)[rel.field] = rel.value;
-  const after = calculateQuantity(patched);
-  const line = (q: typeof before) => (q.status === "calculated" ? q.expression : `not calculated — ${q.message}`);
+function ReopenNotice() {
   return (
-    <div className="mt-2 rounded-lg bg-white/70 px-2 py-1.5 font-mono text-[11px]">
-      <p className="text-red-700">Previous: {line(before)}</p>
-      <p className="text-emerald-800">Updated: {line(after)}</p>
+    <p role="note" className="mt-2 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs text-red-900">
+      <strong>This prescription is confirmed.</strong> Applying reopens it as a draft: the confirmed revision stays unchanged in history,
+      its pending reminders are superseded and patient audio is discarded. Confirm again to issue the updated prescription.
+    </p>
+  );
+}
+
+/** Course totals before/after the previewed operations, for every medicine they touch. */
+function QuantityDelta({ preview }: { preview: EditPreview }) {
+  const line = (q: QuantityResult | null) => (!q ? "—" : q.status === "calculated" ? q.expression : `not calculated — ${q.message}`);
+  const rows = preview.medicines.filter((m) => m.status !== "changed" || JSON.stringify(m.quantityBefore) !== JSON.stringify(m.quantityAfter));
+  if (!rows.length) return null;
+  return (
+    <div className="mt-2 space-y-1 rounded-lg bg-white/70 px-2 py-1.5 font-mono text-[11px]">
+      {rows.map((m) => (
+        <div key={m.id}>
+          {preview.medicines.length > 1 && <p className="font-sans font-semibold text-teal-950">{m.name}</p>}
+          <p className="text-red-700">Previous: {line(m.quantityBefore)}</p>
+          <p className="text-emerald-800">Updated: {line(m.quantityAfter)}</p>
+        </div>
+      ))}
     </div>
   );
 }

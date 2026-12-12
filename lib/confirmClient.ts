@@ -29,3 +29,11 @@ export async function confirmOnServer(rx: Prescription, patient: Patient): Promi
   if (res.status === 503) return { kind: "local-only", reason: data.error ?? "Server store unavailable." };
   return { kind: "rejected", message: data.error ?? `Confirmation failed (${res.status}).`, issues: data.issues ?? [] };
 }
+
+/**
+ * Tell the server store a confirmed prescription is being edited: it goes back to draft there too, so its access code,
+ * audio and reminders stop serving the old revision until renewed confirmation. Best effort (keyless demo: no server).
+ */
+export function reopenOnServer(rxId: string): void {
+  void fetch(`/api/prescriptions/${encodeURIComponent(rxId)}/reopen`, { method: "POST" }).catch(() => undefined);
+}

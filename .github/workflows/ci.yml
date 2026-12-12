@@ -32,6 +32,10 @@ jobs:
         run: npm run test:schedule
       - name: WhatsApp webhook tests
         run: npm run test:webhook
+      - name: Prescription edit operations & clarification tests
+        run: npm run test:edits
+      - name: Doctor auth gate tests
+        run: npm run test:auth
       - name: TypeScript
         run: npx tsc --noEmit
       - name: Production build (no API keys)

@@ -12,6 +12,7 @@ import { planConfirm } from "../lib/data/approval";
 import { parseTranscript } from "../lib/parser";
 import { fingerprint } from "../lib/validate";
 import { SAMPLE_TRANSCRIPT } from "../lib/types";
+import { confirmCandidate, viewMatch } from "../lib/medicines/draftMatch";
 
 const key = () => newId("idem").replace("idem-", "k");
 
@@ -65,9 +66,10 @@ async function contract(label: string, makeBackend: () => StorageBackend) {
   const blocked = await repos.prescriptions.confirm(rxId, { expectedFingerprint: fingerprint(rx.draft), idempotencyKey: key() });
   assert.ok(!blocked.ok && blocked.status === 422 && blocked.code === "validation_failed" && (blocked.issues?.length ?? 0) >= 2);
 
-  // resolve blockers through the draft API (doctor fills dose, acknowledges food timing)
+  // resolve blockers through the draft API (doctor fills dose, confirms each catalogue match, acknowledges food timing)
   const fixed = structuredClone(rx.draft);
   fixed.medicines.forEach((m) => { m.dose = "1 tablet"; });
+  fixed.medicines = fixed.medicines.map((m) => confirmCandidate(m, viewMatch(m).effective!.key));
   const ackKeys = fixed.medicines.filter((m) => !m.timing).map((m) => `${m.id}-timing`);
   const p1 = await repos.prescriptions.patchDraft(rxId, DraftPatchSchema.parse({ draft: fixed, acknowledged: ackKeys }));
   assert.ok(p1.ok);
@@ -90,8 +92,14 @@ async function contract(label: string, makeBackend: () => StorageBackend) {
   assert.equal(conf.revision.fingerprint, fp1);
   assert.equal(conf.revision.medicines.length, 2);
   const pcm = conf.revision.medicines[0];
-  assert.deepEqual([pcm.spokenName, pcm.verifiedName, pcm.ingredient, pcm.strength, pcm.dosageForm, pcm.doseQuantity, pcm.frequency, pcm.foodTiming, pcm.durationDays, pcm.verificationStatus],
-    ["Paracetamol", "Paracetamol", "paracetamol", "650 mg", "tablet", "1 tablet", "Three times a day (TDS)", "After food", 5, "catalog_match"]);
+  assert.deepEqual([pcm.spokenName, pcm.dictatedName, pcm.verifiedName, pcm.ingredient, pcm.strength, pcm.dosageForm, pcm.doseQuantity, pcm.frequency, pcm.foodTiming, pcm.durationDays, pcm.verificationStatus],
+    ["Paracetamol", "Paracetamol", "Paracetamol", "Paracetamol", "650 mg", null, "1 tablet", "Three times a day (TDS)", "After food", 5, "catalog_match"]);
+  assert.equal(pcm.catalogueRef?.key, "med:paracetamol");
+  assert.equal(pcm.catalogueRef?.ingredients[0].rxcui, "161");
+  assert.ok(pcm.catalogueRef?.sources.some((x) => x.kind === "jan_aushadhi" && x.identifier === "Drug Code 511"));
+  assert.equal(pcm.quantity.totalLabel, "15 tablets");
+  assert.equal(pcm.quantity.expression, "1 tablet × 3 times/day × 5 days = 15 tablets");
+  assert.equal(conf.revision.medicines[1].quantity.totalLabel, "3 tablets"); // Azithromycin 1 × 1 × 3
   assert.ok(pcm.sourceTranscript.toLowerCase().includes("paracetamol"));
   assert.equal(pcm.route, null, "route is never inferred");
   assert.equal(conf.revision.followUp.afterDays, 5);
@@ -141,6 +149,8 @@ async function contract(label: string, makeBackend: () => StorageBackend) {
   revs = await again.prescriptions.revisions(rxId);
   assert.deepEqual(revs.map((r) => [r.revision, r.status]), [[1, "superseded"], [2, "confirmed"]]);
   assert.equal(revs[1].medicines[1].durationDays, 5);
+  assert.equal(revs[0].medicines[1].quantity.totalLabel, "3 tablets", "old snapshot keeps its old quantity");
+  assert.equal(revs[1].medicines[1].quantity.totalLabel, "5 tablets", "new revision recalculated");
   assert.deepEqual(revs[1].patientAudio, {}, "new revision starts without audio");
   const stored2 = (await again.prescriptions.get(rxId))!;
   assert.ok(stored2.changes.every((c) => c.seen));

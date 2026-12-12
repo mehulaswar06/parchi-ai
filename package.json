@@ -8,7 +8,8 @@
     "start": "next start -H 0.0.0.0 -p ${PORT:-3000}",
     "lint": "tsc --noEmit",
     "test:parser": "tsx --tsconfig tsconfig.json scripts/parser-check.ts",
-    "test:data": "tsx --conditions=react-server --tsconfig tsconfig.json scripts/data-check.ts"
+    "test:data": "tsx --conditions=react-server --tsconfig tsconfig.json scripts/data-check.ts",
+    "test:medicine": "tsx --tsconfig tsconfig.json scripts/medicine-check.ts"
   },
   "dependencies": {
     "@google-cloud/firestore": "^9.4.1",

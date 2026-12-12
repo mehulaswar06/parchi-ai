@@ -161,13 +161,21 @@ Credentials are **Application Default Credentials** only: the Cloud Run service 
 
 **Approval** (`lib/data/approval.ts`, identical in both modes): the server re-validates the *stored* draft, requires the fingerprint the doctor reviewed (`409` if it changed), refuses unresolved blockers (`422`), and is idempotent on an idempotency key and on unchanged content. It then records revision *n* with a medicine-level snapshot. Editing or reopening a confirmed prescription marks the active revision `superseded` (its snapshot is never mutated), invalidates outputs derived from it (patient audio, future dose events), and requires a new confirmation, which becomes revision *n+1*. Generated patient audio is associated with its exact revision (metadata only; audio stays on the device).
 
+## Medicine registry, matching & course quantity (Round 3 step 2)
+
+**Registry** (`lib/medicines/registry.ts`, offline): 31 generic medicines · 45 Indian generic products from the official PMBI **Jan Aushadhi** Product & MRP list (each with its Drug Code) · 14 brand products mapped **only** from the brand owner's own document (Haleon/Crocin, GSK India/Calpol & Augmentin, Sanofi/Combiflam, Alkem/Pan, Micro Labs/Dolo, Cipla/Okacet, Abbott/Brufen) or a regulator dossier (Electral) · 27 ingredients, 26 anchored to **RxNorm** ingredient RxCUIs (identity only — RxNorm is US-centric). Brands seen only on retailer sites are deliberately not mapped. This is **not** full Indian market coverage.
+
+**Matching** (`lib/medicines/match.ts`, deterministic): exact generic → verified brand → brand family + spoken strength (only if one documented composition fits) → controlled spoken variants → approximate suggestions. Only the first two auto-select, and the doctor must still **confirm** each match (a blocker otherwise). Variants/approximate/ambiguous/unknown names stay as dictated until the doctor chooses a candidate, rejects it, or verifies the name as spoken. Strength conflicts with a documented brand block confirmation.
+
+**Quantity** (`lib/medicines/quantity.ts`): exact fractions, never rounded — `units per dose × doses/day × days`, or the sum of slot quantities for patterns like `1-0-1`. No total for PRN, tapering, irregular or unknown schedules, missing dose/duration, or liquids/sachets. Part-tablets are flagged for splitting/dispensing review. Totals are shown on the review screen, the confirmed view and the PDF, and are stored in the immutable revision snapshot.
+
 ## Judge demo (≈ 3 minutes, keyless)
 
 1. Open the **landing page** and scroll the six-step journey (≈30 s), then click **Experience Parchi** → the **dashboard** opens (3 synthetic patients, stats, worklist). Click **New Prescription**.
 2. Choose **Asha Kumari**, tick **"Patient ne recording ke liye haan kaha"** (the mic is disabled until consent).
 3. Click **Play sample dictation** (scripted text, labelled as such), then **Generate draft**.
 4. On the review screen note: **red blockers** for doses that were never dictated (Parchi never infers dose from strength), a yellow warning for Azithromycin's missing food timing, and the "unverified draft" banner.
-5. Click the **1 tablet** chip for both medicines.
+5. Click the **1 tablet** chip for both medicines, then **Confirm match** in each medicine's verification panel (see the source and the calculated total).
 6. In **Correct by voice or text** click **Try sample correction** → preview *Azithromycin · Duration 3 days → 5 days* → **Apply change**. Only that cell changes, with a before/after highlight.
 7. Tick the review checkbox → **Doctor Confirm & Sign**.
 8. See the **A5 PDF** (download/print), the **Patient Audio Instructions** script in Hindi/Marathi, and **Preview WhatsApp message** (*not sent*).
@@ -181,6 +189,7 @@ With keys configured, also try: dictating with the mic (ElevenLabs), a Devanagar
 ```bash
 npm run test:parser     # parser, Devanagari, Gemini post-processing, correction resolver, spoken-script checks (offline)
 npm run test:data       # repository contract + approval/revision rules (in-memory, offline)
+npm run test:medicine   # registry provenance, matching, dose extraction & quantity arithmetic (offline)
 npx tsc --noEmit
 npm run build
 # live provider checks against a running server (need keys):
@@ -206,7 +215,7 @@ CI (`.github/workflows/ci.yml`) runs the tests, type check and build, then `dock
 
 - Prototype with **synthetic data only**; not validated for any clinical use; demo doctor identity is not a legal e-signature.
 - No dose, allergy, contraindication or interaction checking — by design, clinical judgement stays with the doctor.
-- Small demo drug catalog (11 entries) used only for name recognition and duplicate-ingredient alerts.
+- Medicine registry is a small curated subset (31 generics, 45 Jan Aushadhi products, 14 verified brands) for identity verification only — not full Indian coverage; strengths not in it are kept as dictated and flagged "unverified".
 - The keyless local parser understands romanised Hinglish; Devanagari dictation needs Gemini.
 - Advice is spoken exactly as confirmed; romanised Hinglish advice may be mispronounced by the Marathi voice.
 - Browser speech recognition and browser TTS depend on the device (many lack a Marathi voice — Parchi says so).

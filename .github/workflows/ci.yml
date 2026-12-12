@@ -24,6 +24,8 @@ jobs:
         run: npm run test:parser
       - name: Data repository & approval contract tests (in-memory)
         run: npm run test:data
+      - name: Medicine registry, matching & quantity tests
+        run: npm run test:medicine
       - name: TypeScript
         run: npx tsc --noEmit
       - name: Production build (no API keys)

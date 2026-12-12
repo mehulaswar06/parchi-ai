@@ -29,10 +29,14 @@ Hard rules:
 3. complaints = symptoms as dictated, translated into plain English words (e.g. bukhar/बुखार -> fever, khansi/खांसी -> cough, sardi -> cold, dard -> pain; "Fever for 3 days"). diagnosis = ONLY a diagnosis the doctor explicitly stated (e.g. "throat infection"); never turn a symptom into a diagnosis.
 4. Medicine name: give the medicine's name in Latin letters (transliterate, e.g. पैरासिटामोल -> Paracetamol). Never replace it with a different, similar or "more likely" medicine. If you are not sure what name was said, keep your best transliteration and put "name" in uncertain_fields.
 5. name_as_spoken and source_text MUST be copied EXACTLY (same script and spelling) from the transcript. source_text is the shortest transcript span covering that medicine's instructions.
-6. strength = the drug strength as spoken (e.g. "650" or "500 mg"). Do NOT add a unit that was not spoken. dose = quantity per intake ONLY if spoken (e.g. "1 tablet", "ek goli", "5 ml"); otherwise null. Never copy strength into dose.
+6. strength = the drug strength as spoken (e.g. "650" or "500 mg"). Do NOT add a unit that was not spoken. strength_value / strength_unit = the same strength split into number and unit (unit null if not spoken).
+   units_per_dose = how many units per intake ONLY if spoken ("ek goli" -> 1, "do goli" -> 2, "aadhi goli"/"आधी गोली" -> 0.5, "one tablet" -> 1); otherwise null. unit_type = tablet / capsule / ml / teaspoon / drop / sachet / puff, only if spoken ("goli" = tablet). STRENGTH IS NEVER A COUNT: "650 mg" is never 650 tablets.
+   dosage_form only if a form word was spoken (tablet/goli, capsule, syrup, drops...). route only if spoken ("muh se" = oral); otherwise null.
+   dose_pattern = an explicit slot pattern exactly as dictated, e.g. "1-0-1" or "1-1-1" (morning-afternoon-night); otherwise null.
 7. frequency must be EXACTLY one of: ${FREQUENCIES.map((f) => JSON.stringify(f.label)).join(", ")}, or null. Use a label mentioning morning/evening/night ONLY if those times were explicitly said. "Three times a day" must NOT become morning/afternoon/night. If the spoken frequency fits none of these, set null and add "frequency" to uncertain_fields.
 8. timing (food timing) must be EXACTLY one of: ${TIMINGS.map((t) => JSON.stringify(t.label)).join(", ")}, or null. Never infer food timing; if not spoken, null.
-9. duration_days = how long to take THAT medicine, only if spoken for it. Symptom duration ("bukhar teen din se" / "3 din se") is NOT medication duration. Follow-up ("5 din baad dikhana") is NOT medication duration.
+9. duration_value + duration_unit (days / weeks / months) = how long to take THAT medicine, only if spoken for it ("paanch din tak" -> 5 days, "ek hafta" -> 1 weeks). Symptom duration ("bukhar teen din se" / "3 din se") is NOT medication duration. Follow-up ("5 din baad dikhana") is NOT medication duration.
+   as_needed = true only if the doctor said SOS / as needed / "zarurat ho to"; otherwise false.
 10. follow_up_days = when to return, only if spoken.
 11. advice = the doctor's non-medicine instructions, translated to clear English, without adding anything.
 12. unplaced = clinically relevant transcript fragments you could not place into a field (copy them exactly).

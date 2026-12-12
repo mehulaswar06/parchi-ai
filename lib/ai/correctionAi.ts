@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { lookupExact } from "../catalog";
+import { slotLabel } from "../medicines/quantity";
 import type { CorrectionResult } from "../correction";
 import type { DraftState } from "../types";
 import { FREQUENCIES, TIMINGS, toNumber } from "../vocab";
@@ -25,7 +26,7 @@ export const correctionContext = (d: DraftState) => ({
 });
 
 const LABEL: Record<(typeof CORRECTION_FIELDS)[number], string> = {
-  name: "Medicine name", strength: "Strength", dose: "Prescribed dose", frequency: "Frequency", timing: "Food timing", duration_days: "Duration", follow_up_days: "Follow-up",
+  name: "Medicine name", strength: "Strength", dose: "Units per dose", frequency: "Frequency", timing: "Food timing", duration_days: "Duration", follow_up_days: "Follow-up",
 };
 const norm = (s: string) => s.normalize("NFC").toLowerCase().replace(/[\s.,;:!?।'"“”‘’()-]+/g, " ").trim();
 const fmt = (v: unknown, field: string) => (v === null || v === undefined || v === "" ? "—" : field === "duration_days" || field === "follow_up_days" ? `${v} days` : String(v));
@@ -70,9 +71,9 @@ export function resolveAiCorrection(raw: unknown, d: DraftState, transcript: str
       break;
     }
     case "frequency": {
-      const f = FREQUENCIES.find((x) => x.label === c.new_value);
+      const f = FREQUENCIES.find((x) => x.label === c.new_value)?.label ?? (c.new_value ? slotLabel(c.new_value) : null);
       if (!f) return { ...base, ok: false, clarify: true, error: `The new frequency for ${medName} was not one of the standard options. Please say it again (e.g. "din mein ek baar").` };
-      value = f.label;
+      value = f;
       break;
     }
     case "timing": {

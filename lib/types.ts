@@ -33,6 +33,22 @@ export interface DraftMedicine extends Medicine {
   spoken: string; // literal source segment
   clarify: Clarification[];
   notes: string[];
+  /** Only when a form word was dictated, or the doctor set it. Never inferred. */
+  dosageForm?: string | null;
+  /** Only when dictated ("muh se", "orally"). Never inferred. */
+  route?: string | null;
+  /** Catalogue matching state. Candidates are recomputed deterministically from the registry; only decisions are stored. */
+  match?: MedicineMatchDecision;
+}
+
+export interface MedicineMatchDecision {
+  /** The name exactly as first dictated / transcribed — preserved even after the doctor corrects the name. */
+  spokenName: string;
+  /** Candidate key in effect ("brand:dolo-650", "med:paracetamol") — an exact automatic match or the doctor's choice. */
+  selected: string | null;
+  decision: "pending" | "confirmed" | "rejected";
+  /** Candidate keys the doctor rejected; never suggested again for this line. */
+  rejected: string[];
 }
 
 export interface DraftState {

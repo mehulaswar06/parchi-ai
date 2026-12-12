@@ -1,5 +1,7 @@
 import { z } from "zod";
-import { catalogById } from "../catalog";
+import { viewMatch } from "../medicines/draftMatch";
+import { calculateQuantity, fmtFrac, parseDose, parseSchedule } from "../medicines/quantity";
+import { ingredientById, medicineById } from "../medicines/registry";
 import type { DraftMedicine, Language, Patient, Prescription } from "../types";
 
 /**
@@ -33,6 +35,34 @@ export const revisionDocId = (prescriptionId: string, revision: number) => `${pr
 export type PrescriptionStatus = "draft" | "confirmed" | "superseded";
 export type MedicineVerificationStatus = "catalog_match" | "doctor_verified_as_spoken" | "unverified";
 
+/** Verified catalogue reference recorded at approval (identity only — no clinical data). */
+export interface CatalogueRef {
+  key: string; // "brand:dolo-650" | "med:paracetamol"
+  medicineId: string;
+  brandId: string | null;
+  display: string;
+  ingredients: { id: string; name: string; rxcui: string | null }[];
+  strength: string | null; // documented strength of the referenced product, if any
+  form: string | null;
+  sources: { kind: string; publisher: string; identifier: string; url: string }[];
+  matchKind: string;
+  decision: "confirmed_by_doctor";
+}
+
+/** Exactly what the course-total arithmetic used, and its result. */
+export interface QuantitySnapshot {
+  status: "calculated" | "not_calculated";
+  unitsPerDose: string | null; // "1", "½"
+  unitType: string | null;
+  schedule: { kind: string; dosesPerDay: number | null; slots: string | null; label: string | null };
+  durationDays: number | null;
+  total: string | null; // "4", "7½"
+  totalLabel: string | null; // "4 tablets"
+  expression: string | null; // "1 tablet × 2 times/day × 2 days = 4 tablets"
+  reason: string | null; // why not calculated
+  splitReview: boolean;
+}
+
 /** One medicine line exactly as the doctor approved it. Medically meaningful fields are kept separate. */
 export interface PrescriptionMedicine {
   id: string;
@@ -42,17 +72,21 @@ export interface PrescriptionMedicine {
   verifiedName: string | null;
   ingredient: string | null;
   strength: string | null;
-  /** Only from a catalog match (never inferred from speech). */
+  /** Only when a form word was dictated or the doctor set it (never inferred). */
   dosageForm: string | null;
   doseQuantity: string | null;
   frequency: string | null;
   foodTiming: string | null;
-  /** Not dictated or inferred in this prototype — null until a later step confirms it. */
+  /** Only when dictated (or entered by the doctor). Never inferred. */
   route: string | null;
   durationDays: number | null;
   /** Literal transcript segment for this line. */
   sourceTranscript: string;
   verificationStatus: MedicineVerificationStatus;
+  /** Name exactly as first dictated/transcribed (kept even if the doctor corrected it). */
+  dictatedName: string;
+  catalogueRef: CatalogueRef | null;
+  quantity: QuantitySnapshot;
 }
 
 /**
@@ -149,27 +183,53 @@ function splitLabelled(text: string | null): { complaints: string | null; diagno
 }
 
 function medicineSnapshot(m: DraftMedicine): PrescriptionMedicine {
-  const entry = catalogById(m.catalogId);
-  const verificationStatus: MedicineVerificationStatus = entry ? "catalog_match" : m.nameVerified ? "doctor_verified_as_spoken" : "unverified";
+  const v = viewMatch(m);
+  const ref = v.resolved && v.effective && !m.nameVerified ? v.effective : null;
+  const med = medicineById(ref?.medicineId);
+  const verificationStatus: MedicineVerificationStatus = ref ? "catalog_match" : m.nameVerified ? "doctor_verified_as_spoken" : "unverified";
+  const q = calculateQuantity(m);
+  const dose = parseDose(m.dose);
+  const sched = parseSchedule(m.frequency);
+  const catalogueRef: CatalogueRef | null = ref && med ? {
+    key: ref.key, medicineId: ref.medicineId, brandId: ref.brandId, display: ref.display,
+    ingredients: med.ingredientIds.map((id) => ({ id, name: ingredientById(id)?.name ?? id, rxcui: ingredientById(id)?.rxnorm?.rxcui ?? null })),
+    strength: ref.strength, form: ref.form,
+    sources: ref.sources.map(({ kind, publisher, identifier, url }) => ({ kind, publisher, identifier, url })),
+    matchKind: ref.kind, decision: "confirmed_by_doctor",
+  } : null;
   return {
     id: m.id,
     spokenName: m.name ?? "",
+    dictatedName: m.match?.spokenName || m.name || "",
     verifiedName: verificationStatus === "unverified" ? null : m.name,
-    ingredient: entry ? entry.ingredients.join(" + ") : null,
+    ingredient: med ? med.ingredientIds.map((id) => ingredientById(id)?.name ?? id).join(" + ") : null,
     strength: m.strength,
-    dosageForm: entry?.form ?? null,
+    dosageForm: m.dosageForm ?? null,
     doseQuantity: m.dose,
     frequency: m.frequency,
     foodTiming: m.timing,
-    route: null,
+    route: m.route ?? null,
     durationDays: m.duration_days,
     sourceTranscript: m.spoken,
     verificationStatus,
+    catalogueRef,
+    quantity: {
+      status: q.status,
+      unitsPerDose: dose?.qty ? fmtFrac(dose.qty) : null,
+      unitType: dose?.unit ?? null,
+      schedule: { kind: sched.kind, dosesPerDay: sched.kind === "fixed" ? sched.dosesPerDay : null, slots: sched.kind === "slots" ? sched.pattern : null, label: sched.label ?? null },
+      durationDays: m.duration_days,
+      total: q.status === "calculated" ? fmtFrac(q.total) : null,
+      totalLabel: q.status === "calculated" ? q.totalLabel : null,
+      expression: q.status === "calculated" ? q.expression : null,
+      reason: q.status === "not_calculated" ? q.message : null,
+      splitReview: q.status === "calculated" && q.splitReview,
+    },
   };
 }
 
 const instructionLine = (m: PrescriptionMedicine) =>
-  [m.verifiedName ?? m.spokenName, m.strength, m.doseQuantity, m.frequency, m.foodTiming, m.durationDays ? `for ${m.durationDays} days` : null].filter(Boolean).join(" · ");
+  [m.verifiedName ?? m.spokenName, m.strength, m.doseQuantity, m.frequency, m.foodTiming, m.route, m.durationDays ? `for ${m.durationDays} days` : null, m.quantity.totalLabel ? `total ${m.quantity.totalLabel}` : null].filter(Boolean).join(" · ");
 
 /** Build the immutable approval snapshot from the working draft. Deep-copies everything. */
 export function buildRevision(
@@ -241,6 +301,14 @@ export const DraftMedicineSchema = z.object({
   spoken: str(600),
   clarify: z.array(ClarificationSchema).max(10),
   notes: z.array(str(400)).max(20),
+  dosageForm: nstr(30).optional(),
+  route: nstr(30).optional(),
+  match: z.object({
+    spokenName: str(200),
+    selected: z.string().regex(/^(brand|med):[a-z0-9+-]{1,60}$/).nullable(),
+    decision: z.enum(["pending", "confirmed", "rejected"]),
+    rejected: z.array(z.string().regex(/^(brand|med|family):[a-z0-9+-]{1,60}$/)).max(20),
+  }).optional(),
 });
 
 export const DraftStateSchema = z.object({

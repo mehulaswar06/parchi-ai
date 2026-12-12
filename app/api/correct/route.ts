@@ -41,10 +41,11 @@ Rules for "change":
 - medicine_id: the "id" of the matching draft line. Match by name, including transliteration (पैरासिटामोल = Paracetamol) and listed brand/generic equivalence only if unambiguous. For follow_up_days, medicine_id is null.
 - field: one of name, strength, dose, frequency, timing, duration_days, follow_up_days. Medicine duration ("paanch din", "5 दिन तक") is duration_days; "X din baad dikhana" is follow_up_days.
 - new_value: the NEW value exactly as the doctor stated it, translated to English:
-  * frequency MUST be exactly one of: ${FREQUENCIES.map((f) => JSON.stringify(f.label)).join(", ")}. "एक ही बार"/"ek hi baar"/"ek baar roz" = once a day. Do not add morning/evening/night unless said.
+  * frequency MUST be exactly one of: ${FREQUENCIES.map((f) => JSON.stringify(f.label)).join(", ")}, OR an explicit slot pattern exactly as dictated such as "1-0-1". "एक ही बार"/"ek hi baar"/"ek baar roz" = once a day. Do not add morning/evening/night unless said.
+  * If no medicine is named and the draft has exactly one medicine line, that line is meant.
   * timing MUST be exactly one of: ${TIMINGS.map((t) => JSON.stringify(t.label)).join(", ")}.
   * duration_days / follow_up_days: digits only, e.g. "5".
-  * strength: as spoken, do not add a unit that was not said. dose: e.g. "1 tablet".
+  * strength: as spoken, do not add a unit that was not said. dose (units per dose): e.g. "1 tablet", "2 tablets", "½ tablet". Strength is never a count.
 - stated_previous_value: the OLD value if the doctor said it (e.g. "teen din nahi" -> "3"); otherwise null. Do not copy it from the draft.
 - evidence: copy EXACTLY the span of the correction text that states the change (same script and spelling).
 - Never change any field the doctor did not mention. Never infer a value that was not spoken.`;

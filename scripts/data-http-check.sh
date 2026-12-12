@@ -64,7 +64,8 @@ expect 400 "invalid patient -> 400" -b "$JAR" -X PUT "${H[@]}" -d "{\"id\":\"$PI
 
 # --- 5 draft (deterministic parse of a fully dictated line so it is confirmable)
 RXID="rx-http$(date +%s)"
-DRAFT=$(npx tsx -e "import {parseTranscript} from './lib/parser'; const r=parseTranscript('Khansi. Cetirizine 10 mg ek goli raat ko khane ke baad, paanch din. Teen din baad dikhana.'); console.log(JSON.stringify({id:'$RXID',patientId:'$PID',source:'typed',parser:'deterministic',transcriptRaw:'x',transcriptEdited:'x',draft:r.draft,unplaced:r.unplaced,parserNotes:r.notes}))")
+# The doctor's catalogue-match confirmation is part of the draft (Round 3 step 2); confirm it before sending.
+DRAFT=$(npx tsx -e "import {parseTranscript} from './lib/parser'; import {confirmCandidate, viewMatch} from './lib/medicines/draftMatch'; const r=parseTranscript('Khansi. Cetirizine 10 mg ek goli raat ko khane ke baad, paanch din. Teen din baad dikhana.'); r.draft.medicines=r.draft.medicines.map((m)=>confirmCandidate(m, viewMatch(m).effective!.key)); console.log(JSON.stringify({id:'$RXID',patientId:'$PID',source:'typed',parser:'deterministic',transcriptRaw:'x',transcriptEdited:'x',draft:r.draft,unplaced:r.unplaced,parserNotes:r.notes}))")
 expect 201 "draft created" -b "$JAR" -X POST "${H[@]}" -d "$DRAFT" "$BASE/api/data/prescriptions"
 expect 200 "duplicate create is idempotent" -b "$JAR" -X POST "${H[@]}" -d "$DRAFT" "$BASE/api/data/prescriptions"
 expect 400 "status is not client-writable" -b "$JAR" -X PATCH "${H[@]}" -d '{"status":"confirmed"}' "$BASE/api/data/prescriptions/$RXID"

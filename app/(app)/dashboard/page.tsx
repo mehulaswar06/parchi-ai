@@ -114,9 +114,7 @@ export default function Dashboard() {
           <Card className="p-4 text-sm text-muted">
             <p className="font-semibold text-teal-950">Demo data</p>
             <p className="mt-1">
-              {data.mode === "cloud"
-                ? "Stored in the shared synthetic cloud demo environment (Postgres). Reset restores the 3 seeded synthetic patients for every signed-in session."
-                : "Everything is stored only in this browser. Reset to restore the 3 seeded synthetic patients."}
+              Stored in the shared synthetic database (Postgres): the same data on every device. Reset restores the 3 seeded synthetic patients for everyone.
             </p>
             <Button variant="ghost" className="mt-2 -ml-2 px-2 py-1 text-xs" onClick={() => actions.resetDemo()}>
               <RotateCcw className="h-3.5 w-3.5" /> Reset demo data

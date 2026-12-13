@@ -18,7 +18,6 @@ expect() { local want=$1 label=$2; shift 2; local got; got=$(code "$@"); [ "$got
 start() {
   if [ "$MODE" = postgres ]; then
     PARCHI_DATA_MODE=postgres PARCHI_DATA_ENV=${PARCHI_DATA_ENV:-demo-http-check} \
-    PARCHI_DEMO_ACCESS_CODE=${PARCHI_DEMO_ACCESS_CODE:-synthetic-demo-code} \
     PARCHI_SESSION_SECRET=${PARCHI_SESSION_SECRET:-local-http-check-session-secret-0123456789} \
     PARCHI_WORKER_TOKEN=${PARCHI_WORKER_TOKEN:-local-http-check-worker-token-0123456789abcdef} \
     PORT=$PORT npx next start -p "$PORT" >/tmp/parchi-http-check.log 2>&1 &
@@ -40,20 +39,14 @@ if [ "$MODE" = local ]; then
   echo "$STATUS" | grep -q '"mode":"local"' || fail "expected local mode"
   echo "$STATUS" | grep -q '"persistent":false' || fail "local mode must not claim persistence"
   expect 404 "no data API in keyless mode" "$BASE/api/data/snapshot"
-  expect 404 "no session in keyless mode" -X POST "${H[@]}" -d '{"accessCode":"x"}' "$BASE/api/data/session"
   for p in dashboard new patients followups rx/rx-seed-1; do [ "$(code "$BASE/$p")" = 200 ] || fail "/$p"; done; pass "app pages render keyless"
   echo "KEYLESS HTTP CHECK PASSED"; exit 0
 fi
 
 echo "$STATUS" | grep -q '"mode":"postgres"' || fail "expected postgres mode"
-# --- access control
-expect 401 "snapshot without session -> 401" "$BASE/api/data/snapshot"
-expect 401 "write without session -> 401" -X PUT "${H[@]}" -d '{}' "$BASE/api/data/patients/p-hacker1"
-expect 401 "wrong access code -> 401" -X POST "${H[@]}" -d '{"accessCode":"wrong-code"}' "$BASE/api/data/session"
-expect 403 "cross-site -> 403" -X POST -H 'content-type: application/json' -H 'origin: https://evil.example' -d '{"accessCode":"x"}' "$BASE/api/data/session"
-expect 200 "session issued" -c "$JAR" -X POST "${H[@]}" -d "{\"accessCode\":\"${PARCHI_DEMO_ACCESS_CODE:-synthetic-demo-code}\"}" "$BASE/api/data/session"
-( grep -q HttpOnly "$JAR" || grep -q '#HttpOnly_' "$JAR" ) || fail "cookie is HttpOnly"; pass "cookie is HttpOnly"
-expect 401 "forged cookie -> 401" -b "parchi_data_session=demo-http-check.9999999999.forged" "$BASE/api/data/snapshot"
+# --- access: one shared database, no access code (2026-12-13); cross-site writes are still refused
+expect 200 "snapshot open without an access code" "$BASE/api/data/snapshot"
+expect 403 "cross-site write -> 403" -X PUT -H 'content-type: application/json' -H 'origin: https://evil.example' -d '{}' "$BASE/api/data/patients/p-hacker1"
 
 ( curl -sf -b "$JAR" -X POST "${H[@]}" "$BASE/api/data/reset" >/dev/null ) || fail "environment reset to seed"; pass "environment reset to seed"
 SNAP=$(curl -sf -b "$JAR" "$BASE/api/data/snapshot")
@@ -97,8 +90,7 @@ WK=$(curl -sf -X POST -H "authorization: Bearer ${PARCHI_WORKER_TOKEN:-local-htt
 
 # --- 12 restart the server: data must survive
 stop; start; pass "server restarted"
-# --- 13 a second, independent authorised session
-curl -sf -c "$JAR2" -X POST "${H[@]}" -d "{\"accessCode\":\"${PARCHI_DEMO_ACCESS_CODE:-synthetic-demo-code}\"}" "$BASE/api/data/session" >/dev/null
+# --- 13 a second, independent client (no cookies needed)
 SNAP2=$(curl -sf -b "$JAR2" "$BASE/api/data/snapshot")
 ( echo "$SNAP2" | grep -q "Kavita Rao (Synthetic)" ) || fail "patient visible to second session after restart"; pass "patient visible to second session after restart"
 ( echo "$SNAP2" | grep -q "\"$RXID\"" ) || fail "prescription visible to second session after restart"; pass "prescription visible to second session after restart"
@@ -115,9 +107,6 @@ REVS=$(curl -sf -b "$JAR" "$BASE/api/data/prescriptions/$RXID/revisions")
 ( curl -sf -b "$JAR2" "$BASE/api/data/snapshot" | node -e 'const s=JSON.parse(require("fs").readFileSync(0));const old=s.schedules.find(x=>x.id===process.argv[1]);const nw=s.schedules.find(x=>x.prescriptionId===process.argv[2]&&x.prescriptionRevision===2);const fut=s.doseEvents.filter(e=>e.scheduleId===process.argv[1]&&e.scheduledAt>new Date().toISOString());if(old?.status!=="superseded"||nw?.status!=="pending_acceptance"||fut.some(e=>e.status!=="superseded"))process.exit(1)' "$SCHED" "$RXID" ) || fail "revision 2: old schedule superseded, future events superseded, new proposal pending"; pass "revision 2: old schedule + future events superseded; new proposal pending"
 ( echo "$REVS" | node -e 'const r=JSON.parse(require("fs").readFileSync(0)).revisions;if(r.length!==2||r[0].status!=="superseded"||r[0].medicines[0].durationDays!==5||r[1].status!=="confirmed"||r[1].medicines[0].durationDays!==7)process.exit(1)' ) || fail "revision 1 snapshot preserved (5 days), revision 2 active (7 days)"; pass "revision 1 snapshot preserved (5 days), revision 2 active (7 days)"
 
-# --- logout
-curl -sf -b "$JAR" -c "$JAR" -X DELETE "${H[@]}" "$BASE/api/data/session" >/dev/null
-expect 401 "signed out -> 401" -b "$JAR" "$BASE/api/data/snapshot"
 if grep -qiE "Kavita|Cetirizine|Khansi" /tmp/parchi-http-check.log; then fail "patient text found in server log"; fi; pass "no patient text in server log"
 stop
 # remove the throwaway synthetic namespace

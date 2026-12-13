@@ -22,7 +22,7 @@ import { planAccept, planPropose, planSkip } from "./schedule/plan";
  */
 export interface DB { version: 2; patients: Patient[]; prescriptions: Prescription[]; revisions: PrescriptionRevision[]; schedules: MedicationSchedule[]; doseEvents: ScheduledDoseEvent[] }
 
-export type DataPhase = "detecting" | "ready" | "locked";
+export type DataPhase = "detecting" | "ready" | "unavailable";
 export interface DataState {
   mode: "local" | "cloud";
   phase: DataPhase;
@@ -34,7 +34,6 @@ export interface DataState {
 }
 
 const KEY = "parchi:v1"; // kept for continuity of existing browser data (now stores DB version 2)
-const BROWSER_ONLY = "parchi:browser-only";
 const listeners = new Set<() => void>();
 let cache: DB | null = null;
 let state: DataState = { mode: "local", phase: "detecting", cloudAvailable: false, environment: null, saving: 0, syncError: null };
@@ -96,7 +95,7 @@ async function api<T>(method: string, path: string, body?: unknown, keepalive = 
     });
     const j = await res.json().catch(() => ({}));
     if (res.ok) return { ok: true, data: j as T };
-    if (res.status === 401 && state.mode === "cloud") setState({ phase: "locked" });
+    if (res.status === 401 && state.mode === "cloud") setState({ phase: "unavailable", syncError: "The shared database refused the request." });
     return { ok: false, status: res.status, code: j.code ?? "error", message: j.error ?? `Request failed (HTTP ${res.status}).` };
   } catch {
     return { ok: false, status: 0, code: "network", message: "Network error — could not reach the server." };
@@ -185,20 +184,21 @@ async function refresh() {
   await loadCloud();
 }
 
-function enterLocal(cloudAvailable: boolean) {
-  state = { ...state, mode: "local", phase: "ready", cloudAvailable, environment: null, syncError: null };
-  cache = loadLocal();
-  emit();
-}
 
+/**
+ * Always the shared cloud database (product decision, 2026-12-13): no browser-only mode and no access code. If the
+ * database is not reachable the app says so and offers Retry; it never falls back to browser-stored data.
+ */
 async function detect() {
-  let status: { mode?: string; authorized?: boolean } = {};
-  try { status = await (await fetch("/api/data/status", { cache: "no-store" })).json(); } catch { /* offline: local */ }
-  if (status.mode !== "postgres") return enterLocal(false);
-  if (sessionStorage.getItem(BROWSER_ONLY) === "1") return enterLocal(true);
+  let status: { mode?: string; misconfigured?: boolean } = {};
+  try { status = await (await fetch("/api/data/status", { cache: "no-store" })).json(); } catch { /* offline: reported below */ }
+  if (status.mode !== "postgres") {
+    return setState({ mode: "cloud", phase: "unavailable", cloudAvailable: false,
+      syncError: status.misconfigured ? "The shared database is not configured correctly on this server." : "The shared database is not reachable right now." });
+  }
   state = { ...state, mode: "cloud", cloudAvailable: true };
-  if (status.authorized && (await loadCloud())) return;
-  setState({ mode: "cloud", phase: "locked" });
+  if (await loadCloud()) return;
+  setState({ mode: "cloud", phase: "unavailable", syncError: state.syncError ?? "Could not load the shared database." });
 }
 
 const subscribe = (l: () => void) => {
@@ -221,19 +221,10 @@ export function useDataState(): DataState {
   return useSyncExternalStore(subscribe, () => state, () => serverState);
 }
 
-/** Session / mode controls for the data-mode bar and access gate. */
+/** Controls for the data bar: reload the shared database, or retry after it was unreachable. */
 export const dataMode = {
-  async unlock(accessCode: string): Promise<string | null> {
-    const r = await api("POST", "/session", { accessCode });
-    if (!r.ok) return r.message;
-    sessionStorage.removeItem(BROWSER_ONLY);
-    state = { ...state, mode: "cloud", cloudAvailable: true };
-    return (await loadCloud()) ? null : state.syncError ?? "Could not load cloud data.";
-  },
-  useBrowserOnly() { sessionStorage.setItem(BROWSER_ONLY, "1"); enterLocal(true); },
-  async useCloud() { sessionStorage.removeItem(BROWSER_ONLY); detecting = detect(); await detecting; },
-  async signOut() { await flushAll(); await chain; await api("DELETE", "/session"); cache = null; setState({ mode: "cloud", phase: "locked", syncError: null }); },
   async reload() { setState({ syncError: null }); await refresh(); },
+  async retry() { setState({ phase: "detecting", syncError: null }); detecting = detect(); await detecting; },
 };
 
 // ------------------------------------------------------------------ actions (same API for both modes)

@@ -52,13 +52,14 @@ export async function processInboundMessage(repos: ParchiRepositories, msg: Inbo
     if (existing) return { id, duplicate: true, processingStatus: existing.processingStatus };
 
     const base: ChannelEvent = {
-      id, provider: "whatsapp", providerMessageId: msg.id, eventType: "inbound_message", messageType: msg.kind === "unsupported" ? msg.messageType : msg.kind,
+      id, provider: "whatsapp", providerMessageId: msg.id, eventType: "inbound_message", messageType: msg.kind === "unsupported" ? msg.messageType : msg.kind === "text" && msg.via === "audio" ? "audio" : msg.kind,
       providerStatus: null, senderHash, patientId: null, doseEventId: null, prescriptionId: null, prescriptionRevision: null, intent: null,
       processingStatus: "unmatched", responseId: null, alertId: null, errorCodes: [], providerTimestamp: tsToIso(msg.timestamp), receivedAt: ctx.now, synthetic: true,
     };
     const finish = (rec: ChannelEvent) => { tx.putChannelEvent(rec); return { id, duplicate: false, processingStatus: rec.processingStatus }; };
 
-    if (msg.kind === "unsupported") return finish({ ...base, processingStatus: "unsupported_message_type" });
+    // A voice note is recorded only after the assistant has transcribed it (then it arrives here as text with via: "audio").
+    if (msg.kind === "unsupported" || msg.kind === "audio") return finish({ ...base, processingStatus: "unsupported_message_type" });
 
     let intent: ReplyIntent;
     let dctx: Awaited<ReturnType<typeof readDoseContext>> | null = null;
@@ -74,7 +75,7 @@ export async function processInboundMessage(repos: ParchiRepositories, msg: Inbo
       if (!dctx.patient.communicationConsent) return finish({ ...base, ...link, processingStatus: "rejected_no_consent" });
       if (!currentAndActive(dctx.event, dctx.schedule, dctx.rx, dctx.revisions)) return finish({ ...base, ...link, processingStatus: "rejected_superseded" });
     } else {
-      intent = classifyReply(msg.text);
+      intent = msg.intent ?? classifyReply(msg.text);
       if (patients.length !== 1) return finish({ ...base, intent, processingStatus: "unmatched" });
       const patient = await tx.getPatient(patients[0].id);
       if (!patient || phoneHash(patient.phone, ctx.secret) !== senderHash) return finish({ ...base, intent, processingStatus: "unmatched" });

@@ -2,13 +2,15 @@ import assert from "node:assert/strict";
 import { buildMessageText, classifyReply, eventTypeForStatus, normalizePhone, phoneTail, summarizeDelivery } from "../lib/whatsapp/format";
 import { buildReminderMessage, formatReminderTime } from "../lib/whatsapp/reminderMessage";
 import { readReminderRef } from "../lib/whatsapp/security";
+import { ruleIntent, toReplyIntent } from "../lib/whatsapp/understand";
+import { extractEvents } from "../lib/whatsapp/envelope";
 
 assert.equal(normalizePhone("+91 98765-43210"), "919876543210");
 assert.equal(normalizePhone("9876543210"), "919876543210");
 assert.equal(phoneTail("+91 98765 43210"), "9876543210");
 
 const text = buildMessageText([{ kind: "intro", text: "नमस्ते अनु जी।" }, { kind: "medicine", text: "1. Paracetamol 500 mg, 1 गोली." }], "hi");
-assert.ok(text.includes("Paracetamol") && text.includes("STOP") && text.includes("SAMPLE"));
+assert.ok(text.includes("Paracetamol") && text.includes("STOP") && !text.includes("SAMPLE"));
 assert.ok(!/diagnos/i.test(text));
 
 for (const [t, k] of [["1", "taken"], [" Taken. ", "taken"], ["घेतली", "taken"], ["2", "help"], ["HELP", "help"], ["मदद", "help"], ["stop", "stop"], ["STOP ", "stop"], ["hello", "unknown"], ["12", "unknown"], ["", "unknown"]] as const)
@@ -44,5 +46,24 @@ assert.deepEqual(summarizeDelivery(ev(["v", "wa_voice_sent"], ["b", "wa_sent"], 
     assert.equal(readReminderRef(m.buttons[0].id, "x".repeat(40)), null, "a ref signed with another secret is rejected");
   }
   assert.equal(formatReminderTime("2026-12-13T03:30:00.000Z").replace(/\s/g, " ").toLowerCase(), "9:00 am");
+}
+
+// Understanding free patient messages (typed or transcribed voice notes). Unclear -> null (AI may label it, but an
+// AI-only "taken" is never recorded). Dose words reuse the conservative classifier.
+{
+  const cases: [string, ReturnType<typeof ruleIntent>][] = [
+    ["hi", "greeting"], ["Hello!", "greeting"], ["नमस्ते जी", "greeting"],
+    ["dawa", "prescription"], ["meri dawai batao", "prescription"], ["दवा कैसे लेनी है?", "prescription"], ["doctor ne kya dawa likhi hai", "prescription"], ["माझी औषधे सांगा", "prescription"],
+    ["maine dawai le li", "taken"], ["ले ली", "taken"], ["1", "taken"],
+    ["abhi nahi li", "not_taken"], ["अभी नहीं", "not_taken"],
+    ["mujhe madad chahiye", "need_help"], ["2", "need_help"], ["side effects ho rahe hain", "need_help"],
+    ["STOP", "stop"], ["band karo", "stop"],
+    ["kya main crocin le sakta hoon?", null], ["", "other"],
+  ];
+  for (const [t, want] of cases) assert.equal(ruleIntent(t), want, t);
+  assert.equal(toReplyIntent("taken"), "TAKEN"); assert.equal(toReplyIntent("prescription"), "UNKNOWN");
+  // Voice notes arrive as "audio" with only a media id.
+  const ev = extractEvents({ object: "whatsapp_business_account", entry: [{ changes: [{ field: "messages", value: { messages: [{ id: "wamid.A", from: "919999999999", type: "audio", audio: { id: "123456", mime_type: "audio/ogg; codecs=opus", voice: true } }] } }] }] } as never);
+  assert.deepEqual(ev.messages[0], { kind: "audio", id: "wamid.A", from: "919999999999", timestamp: null, contextId: null, mediaId: "123456", mimeType: "audio/ogg; codecs=opus" });
 }
 console.log("whatsapp-check: ok");

@@ -13,13 +13,13 @@ export function normalizePhone(raw: string): string {
 export const phoneTail = (raw: string) => raw.replace(/\D/g, "").slice(-10);
 
 const FOOTER: Record<WaLang, string> = {
-  hi: "जवाब दें: 1 = दवा ले ली, 2 = मदद चाहिए, STOP = संदेश बंद करें।",
-  mr: "उत्तर द्या: 1 = औषध घेतले, 2 = मदत हवी, STOP = संदेश बंद करा.",
+  hi: "जवाब दें: \"ले ली\" (या 1) = दवा ले ली, \"मदद\" (या 2) = मदद चाहिए, \"दवा\" = जानकारी दोबारा, STOP = संदेश बंद करें। आप voice note भी भेज सकते हैं।",
+  mr: "उत्तर द्या: \"घेतले\" (किंवा 1) = औषध घेतले, \"मदत\" (किंवा 2) = मदत हवी, \"औषध\" = माहिती पुन्हा, STOP = संदेश बंद करा. तुम्ही voice note पण पाठवू शकता.",
 };
 
 /** Message text from the STORED revision script lines only (never diagnosis; the script has none). */
 export function buildMessageText(lines: ScriptLine[], lang: WaLang): string {
-  return `${lines.map((l) => l.text).join("\n")}\n\n${FOOTER[lang]}\n(SAMPLE — not for clinical use)`;
+  return `${lines.map((l) => l.text).join("\n")}\n\n${FOOTER[lang]}`;
 }
 
 export type ReplyKind = "stop" | "taken" | "help" | "listen" | "unknown";

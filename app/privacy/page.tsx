@@ -45,9 +45,11 @@ export default function PrivacyPage() {
           </li>
         </ul>
         <p>
-          We do not store recordings of phone calls. Key presses on calls are not stored. The text of WhatsApp messages from
-          patients is read only to recognise a reply such as &quot;taken&quot; or &quot;help&quot; and is not kept; only the
-          resulting response is recorded for the doctor.
+          We do not store recordings of phone calls. Key presses on calls are not stored. Patients&apos; WhatsApp messages and
+          voice notes are read (voice notes are transcribed) only to understand the request, for example &quot;taken&quot;,
+          &quot;help&quot; or a request to hear the prescription again. The message text, voice-note audio and transcript are
+          not kept; only the resulting response is recorded for the doctor. Replies contain only the doctor-approved
+          prescription or fixed messages, never new medical advice.
         </p>
       </Section>
 
@@ -57,14 +59,15 @@ export default function PrivacyPage() {
           repeat or for help, and to show the doctor the patient&apos;s responses and help requests. A delivered message or a
           connected call is never recorded as a dose taken.
         </p>
-        <p>Patients are contacted only with recorded consent, and can ask their clinic at any time to stop calls or messages.</p>
+        <p>Patients are contacted only with recorded consent. Replying STOP on WhatsApp stops further messages, and patients can ask their clinic at any time to stop calls or messages.</p>
       </Section>
 
       <Section title="Service providers">
         <p>
           Parchi uses these providers to run the service: Twilio (phone calls), Meta WhatsApp Business Platform (WhatsApp
-          messages), ElevenLabs (speech-to-text and voice audio), Google Gemini (drafting a structured prescription from the
-          doctor&apos;s dictation, always reviewed by the doctor), Neon (database) and Google Cloud (hosting). They process
+          messages), ElevenLabs (speech-to-text for dictation and patients&apos; voice notes, and voice audio), Google Gemini
+          (drafting a structured prescription from the doctor&apos;s dictation, always reviewed by the doctor, and labelling
+          what a patient&apos;s message asks for), Neon (database) and Google Cloud (hosting). They process
           information only to provide these functions.
         </p>
       </Section>

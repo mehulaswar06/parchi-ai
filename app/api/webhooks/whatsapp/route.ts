@@ -1,3 +1,5 @@
+import { after } from "next/server";
+import { followUpButton, handleConversation } from "@/lib/whatsapp/assistant";
 import { handleNotification, handleVerify, type HandlerResult } from "@/lib/whatsapp/handler";
 import { getWebhookConfig, getWebhookRepositories } from "@/lib/whatsapp/webhookConfig";
 import { MAX_WEBHOOK_BODY_BYTES } from "@/lib/whatsapp/security";
@@ -22,7 +24,14 @@ export async function POST(req: Request) {
   if (declared > MAX_WEBHOOK_BODY_BYTES) return send({ status: 413, body: JSON.stringify({ error: "Payload too large." }), contentType: "application/json" });
   const raw = new Uint8Array(await req.arrayBuffer()); // exact bytes Meta signed
   const c = getWebhookConfig();
-  const r = await handleNotification(raw, req.headers.get("x-hub-signature-256"), { appSecret: c.appSecret, refSecret: c.refSecret, repos: getWebhookRepositories() });
+  const repos = getWebhookRepositories();
+  const r = await handleNotification(raw, req.headers.get("x-hub-signature-256"), {
+    appSecret: c.appSecret, refSecret: c.refSecret, repos,
+    // The assistant understands typed messages and voice notes and replies after Meta has its 200.
+    converse: (m) => handleConversation(repos!, m, { secret: c.refSecret!, now: new Date().toISOString() }),
+    afterButton: (m, outcome) => followUpButton(m, outcome, c.refSecret!),
+    defer: (task) => after(task),
+  });
   if (r.status >= 400) console.warn(`[parchi:whatsapp] POST -> ${r.status}`);
   return send(r);
 }

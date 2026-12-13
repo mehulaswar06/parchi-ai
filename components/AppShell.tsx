@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { Activity, BellRing, LayoutDashboard, PlusCircle, ShieldAlert, Users } from "lucide-react";
 import type { ReactNode } from "react";
 import { DataGate, DataModeBar } from "./DataMode";
@@ -34,12 +34,6 @@ export function Logo() {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const path = usePathname();
-  const router = useRouter();
-  async function logout() {
-    await fetch("/api/auth/logout", { method: "POST" }).catch(() => null);
-    router.replace("/login");
-    router.refresh();
-  }
   const active = (href: string) => path.startsWith(href) || (href === "/new" && path.startsWith("/rx"));
 
   return (
@@ -68,7 +62,6 @@ export function AppShell({ children }: { children: ReactNode }) {
             ))}
           </nav>
           <Link href="/" className="hidden text-sm font-medium text-muted hover:text-teal-900 lg:inline">About Parchi</Link>
-          <button type="button" onClick={logout} className="text-sm font-medium text-muted hover:text-teal-900">Log out</button>
         </div>
       </header>
 

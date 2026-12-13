@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { decide, isMachine, MAX_MENU_ATTEMPTS, parsePin, STAGES_FOR_STEP } from "../lib/calls/flow";
+import { decide, isMachine, MAX_MENU_ATTEMPTS, parsePin, parseSpokenPin, STAGES_FOR_STEP } from "../lib/calls/flow";
 import { PROMPT_AUDIO } from "../lib/calls/promptAudio.generated";
 import { PHRASES, phraseSha, speak, assistanceTwiml, audioMenuTwiml, goodbyeTwiml, greetingTwiml, languageMenuTwiml, menuRetryTwiml, pinFailedTwiml, pinPromptTwiml, silentHangupTwiml, stepUrl, unavailableTwiml } from "../lib/calls/twiml";
 
@@ -74,4 +74,9 @@ for (const t of [assistanceTwiml(), unavailableTwiml(), goodbyeTwiml()]) assert.
   }
   assert.ok(speak("pin_mr", env).length > 0 && !speak("greeting_en", { PARCHI_CALL_PROMPT_AUDIO: "false" }).includes("hi-IN"));
 }
+
+// The code may be spoken instead of pressed: digits, Devanagari digits and digit words in en/hi/mr; exactly six.
+for (const [t, want] of [["4 8 2 9 1 7", "482917"], ["एक दो तीन चार पाँच छह", "123456"], ["ek do teen char paanch chhe", "123456"], ["one two three four five six", "123456"], ["एक दोन तीन चार पाच सहा", "123456"], ["४८२ ९१७", "482917"], ["48 29 17", "482917"], ["1 2 3", null], ["1234567", null], ["", null], [null, null], ["mera code hai", null]] as const)
+  assert.equal(parseSpokenPin(t), want, String(t));
+{ const t = pinPromptTwiml(stepUrl(base, "k1", "pin", "hi"), "hi", "first"); assert.ok(t.includes('input="dtmf speech"') && t.includes('numDigits="6"') && t.includes('language="hi-IN"')); }
 console.log("outbound-check: ok");

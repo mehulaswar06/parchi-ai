@@ -5,6 +5,7 @@ import { POST as postTool } from "../app/api/calls/conversation/tool/route";
 import { shapeCalls } from "../lib/activity";
 import { POST as postElevenLabsWebhook } from "../app/api/webhooks/elevenlabs/route";
 import { createHmac } from "node:crypto";
+import { validTwilioSignature } from "../lib/whatsapp/twilio";
 
 async function main() {
 process.env.PARCHI_CONVERSATION_TOOL_SECRET = "test-only-secret-at-least-thirty-two-bytes";
@@ -46,6 +47,20 @@ assert.equal(!disabled.ok && disabled.status, 503);
 const toolReq = (auth: string, body: unknown) => new Request("https://example.test/api/calls/conversation/tool", { method: "POST", headers: { authorization: auth, "content-type": "application/json" }, body: JSON.stringify(body) });
 assert.equal((await postTool(toolReq("Bearer nope", { callRef: "call-ref-0001", action: "verify_pin", pin: "123456" }))).status, 401);
 assert.equal((await postTool(toolReq(`Bearer ${signConversationTool("call-ref-0001")}`, { callRef: "call-ref-0001", action: "verify_pin", pin: "123456", extra: 1 }))).status, 400);
+
+// Twilio request signatures: Twilio may sign the URL with or without the default port; both must validate.
+{
+  const token = "test-only-twilio-token-0123456789";
+  const params = new URLSearchParams({ CallSid: "CA1", From: "+15550000000", Digits: "1" });
+  const body = [...params.keys()].sort().map((k) => k + params.get(k)).join("");
+  const sign = (u: string, t = token) => createHmac("sha1", t).update(u + body).digest("base64");
+  const url = "https://example.test/api/calls/twiml?k=abc";
+  assert.equal(validTwilioSignature(url, params, sign(url), token), true);
+  assert.equal(validTwilioSignature(url, params, sign("https://example.test:443/api/calls/twiml?k=abc"), token), true);
+  assert.equal(validTwilioSignature(url, params, sign(url, "another-token-0123456789abcdef"), token), false);
+  assert.equal(validTwilioSignature(url, new URLSearchParams({ CallSid: "CA1", From: "+15550000000", Digits: "2" }), sign(url), token), false);
+  assert.equal(validTwilioSignature(url, params, null, token), false);
+}
 console.log("CONVERSATION CHECKS PASSED");
 }
 void main().catch((error) => { console.error(error); process.exitCode = 1; });

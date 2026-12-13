@@ -29,10 +29,24 @@ export async function sendTwilioMessage(o: { to: string; body: string; mediaUrl?
 }
 
 /** Twilio signs url + sorted POST params (HMAC-SHA1, base64) in X-Twilio-Signature. */
+/** The URL with and without its default port: Twilio signs either form (twilio-node's validateRequest accepts both). */
+function urlVariants(url: string): string[] {
+  try {
+    const u = new URL(url);
+    const port = u.protocol === "https:" ? "443" : u.protocol === "http:" ? "80" : "";
+    if (!port) return [url];
+    const withPort = `${u.protocol}//${u.hostname}:${port}${u.pathname}${u.search}`;
+    const without = `${u.protocol}//${u.hostname}${u.pathname}${u.search}`;
+    return [...new Set([url, withPort, without])];
+  } catch { return [url]; }
+}
+
 export function validTwilioSignature(url: string, params: URLSearchParams, header: string | null, authToken: string) {
   if (!header) return false;
-  const data = url + [...params.keys()].sort().map((k) => k + (params.get(k) ?? "")).join("");
-  const expected = createHmac("sha1", authToken).update(data).digest();
   const given = Buffer.from(header, "base64");
-  return given.length === expected.length && timingSafeEqual(given, expected);
+  const body = [...params.keys()].sort().map((k) => k + (params.get(k) ?? "")).join("");
+  return urlVariants(url).some((candidate) => {
+    const expected = createHmac("sha1", authToken).update(candidate + body).digest();
+    return given.length === expected.length && timingSafeEqual(given, expected);
+  });
 }

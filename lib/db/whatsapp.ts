@@ -63,6 +63,20 @@ export async function patientsByPhone(digits: string) {
     .where(sql`right(regexp_replace(${patients.phone}, '\\D', '', 'g'), 10) = ${tail}`);
 }
 
+/** Every patient registered on a WhatsApp sender's number (last 10 digits), most recently active first. */
+export async function patientsForSender(digits: string) {
+  const tail = phoneTail(digits);
+  if (tail.length < 10) return [];
+  const rows = await getDb().select({ id: patients.id, name: patients.name, language: patients.language, consent: patients.consent, phone: patients.phone }).from(patients)
+    .where(sql`right(regexp_replace(${patients.phone}, '\\D', '', 'g'), 10) = ${tail}`).limit(20);
+  const recent = new Map<string, number>();
+  for (const r of rows) {
+    const [rx] = await getDb().select({ at: prescriptions.updatedAt }).from(prescriptions).where(and(eq(prescriptions.patientId, r.id), eq(prescriptions.status, "confirmed"))).orderBy(desc(prescriptions.updatedAt)).limit(1);
+    recent.set(r.id, rx?.at ? new Date(rx.at).getTime() : 0);
+  }
+  return rows.sort((a, b) => (recent.get(b.id) ?? 0) - (recent.get(a.id) ?? 0));
+}
+
 /** The one patient a WhatsApp sender is (last 10 digits). Null when there is no match or more than one. */
 export async function patientForSender(digits: string) {
   const tail = phoneTail(digits);

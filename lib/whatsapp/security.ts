@@ -61,3 +61,23 @@ export function readReminderRef(ref: string | null | undefined, secret: string):
   if (!doseEventId || !["TAKEN", "NOT_YET", "NEED_HELP"].includes(intent)) return null;
   return { doseEventId, intent: intent as ButtonIntent };
 }
+
+/**
+ * "Whose medicine?" picker on a number shared by several patients: a signed reference to one patient (plus whether
+ * the request came as a voice note). Only accepted back from the same number, for a patient registered on it.
+ */
+export function makePatientPickRef(patientId: string, voice: boolean, secret: string): string {
+  const body = B64(`${patientId}|${voice ? "v" : "t"}`);
+  return `pp1.${body}.${mac(`pick:${body}`, secret)}`;
+}
+
+export function readPatientPickRef(ref: string | null | undefined, secret: string): { patientId: string; voice: boolean } | null {
+  if (!ref || ref.length > 400) return null;
+  const m = /^pp1\.([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]{32})$/.exec(ref);
+  if (!m) return null;
+  const expected = Buffer.from(mac(`pick:${m[1]}`, secret));
+  const given = Buffer.from(m[2]);
+  if (expected.length !== given.length || !timingSafeEqual(expected, given)) return null;
+  const [patientId, v] = UNB64(m[1]).split("|");
+  return patientId && (v === "v" || v === "t") ? { patientId, voice: v === "v" } : null;
+}

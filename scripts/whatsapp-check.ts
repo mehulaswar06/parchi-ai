@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { buildMessageText, classifyReply, eventTypeForStatus, normalizePhone, phoneTail, summarizeDelivery } from "../lib/whatsapp/format";
 import { buildReminderMessage, formatReminderTime } from "../lib/whatsapp/reminderMessage";
-import { readReminderRef } from "../lib/whatsapp/security";
+import { makePatientPickRef, readPatientPickRef, readReminderRef } from "../lib/whatsapp/security";
 import { ruleIntent, toReplyIntent } from "../lib/whatsapp/understand";
 import { extractEvents } from "../lib/whatsapp/envelope";
 
@@ -65,5 +65,17 @@ assert.deepEqual(summarizeDelivery(ev(["v", "wa_voice_sent"], ["b", "wa_sent"], 
   // Voice notes arrive as "audio" with only a media id.
   const ev = extractEvents({ object: "whatsapp_business_account", entry: [{ changes: [{ field: "messages", value: { messages: [{ id: "wamid.A", from: "919999999999", type: "audio", audio: { id: "123456", mime_type: "audio/ogg; codecs=opus", voice: true } }] } }] }] } as never);
   assert.deepEqual(ev.messages[0], { kind: "audio", id: "wamid.A", from: "919999999999", timestamp: null, contextId: null, mediaId: "123456", mimeType: "audio/ogg; codecs=opus" });
+}
+
+// Shared-number "whose medicine?" picker: signed per patient (+ voice flag); wrong secret or tampering is rejected.
+{
+  const sec = "k".repeat(40);
+  const ref = makePatientPickRef("p-asha", true, sec);
+  assert.ok(ref.length <= 256);
+  assert.deepEqual(readPatientPickRef(ref, sec), { patientId: "p-asha", voice: true });
+  assert.deepEqual(readPatientPickRef(makePatientPickRef("p_x1", false, sec), sec), { patientId: "p_x1", voice: false });
+  assert.equal(readPatientPickRef(ref, "z".repeat(40)), null);
+  assert.equal(readPatientPickRef(ref.replace("pp1.", "pp1.A"), sec), null);
+  assert.equal(readReminderRef(ref, sec), null, "a picker ref is never a dose reference");
 }
 console.log("whatsapp-check: ok");

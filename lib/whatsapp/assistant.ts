@@ -5,13 +5,13 @@ import { generateJson } from "../ai/gemini";
 import type { RevisionSnapshot } from "../confirm";
 import type { ParchiRepositories } from "../data/repository";
 import { generateRevisionAudio, getLatestConfirmedRevision, latestAudioVersion } from "../db/audio";
-import { latestConfirmedRx, patientForSender, recordHelp, recordLatestDueDose, recordOptOut, recordWaEvent, recordWhatsAppDoseResponse } from "../db/whatsapp";
+import { latestConfirmedRx, patientsForSender, recordHelp, recordLatestDueDose, recordOptOut, recordWaEvent, recordWhatsAppDoseResponse } from "../db/whatsapp";
 import { getWhatsAppConfig } from "./config";
 import type { InboundMessage } from "./envelope";
 import { buildMessageText, normalizePhone } from "./format";
-import { WhatsAppError, sendAudioLink, sendText } from "./graph";
+import { WhatsAppError, sendAudioLink, sendReplyButtons, sendText } from "./graph";
 import { processInboundMessage, type ProcessContext, type ProcessOutcome } from "./process";
-import { readReminderRef } from "./security";
+import { makePatientPickRef, readPatientPickRef, readReminderRef } from "./security";
 import { AI_INTENT_SCHEMA, AI_INTENT_SYSTEM, ASSISTANT_INTENTS, ruleIntent, toReplyIntent, type AssistantIntent } from "./understand";
 import { downloadVoiceNote, transcribeVoiceNote } from "./voiceNote";
 
@@ -42,6 +42,9 @@ const R = {
     voiceFail: "माफ़ कीजिए, voice note साफ़ समझ नहीं आया। कृपया दोबारा भेजें या लिखकर बताएँ।",
     other: 'माफ़ कीजिए, मैं समझ नहीं पाया। दवा की जानकारी के लिए "दवा" लिखें, मदद के लिए "मदद"।',
     buttonFail: "माफ़ कीजिए, यह रिमाइंडर अब मान्य नहीं है। नई जानकारी के लिए \"दवा\" लिखें।",
+    greetingShared: `नमस्ते! मैं Parchi हूँ, आपके डॉक्टर का दवा सहायक।\n\n• दवा की जानकारी के लिए "दवा" लिखें या voice note भेजें।\n• दवा ले ली हो तो रिमाइंडर के बटन से बताएँ।\n• मदद चाहिए तो "मदद" लिखें।`,
+    pickWho: "इस नंबर पर एक से ज़्यादा मरीज़ जुड़े हैं। किसकी दवा की जानकारी चाहिए?",
+    useButtons: "इस नंबर पर एक से ज़्यादा मरीज़ जुड़े हैं, इसलिए कृपया दवा के रिमाइंडर के बटन से बताएँ कि दवा ली या नहीं।",
   },
   mr: {
     greeting: (n: string) => `नमस्कार ${n}! मी Parchi, तुमच्या डॉक्टरांचा औषध सहाय्यक.\n\n• तुमच्या औषधांच्या माहितीसाठी "औषध" लिहा किंवा voice note पाठवा.\n• औषध घेतले असेल तर "घेतले" लिहा, घेतले नसेल तर "घेतले नाही".\n• मदत हवी असल्यास "मदत" लिहा.`,
@@ -57,6 +60,9 @@ const R = {
     voiceFail: "माफ करा, voice note नीट समजला नाही. कृपया पुन्हा पाठवा किंवा लिहून सांगा.",
     other: 'माफ करा, मला समजले नाही. औषधांच्या माहितीसाठी "औषध" लिहा, मदतीसाठी "मदत".',
     buttonFail: "माफ करा, हे स्मरणपत्र आता वैध नाही. नवीन माहितीसाठी \"औषध\" लिहा.",
+    greetingShared: `नमस्कार! मी Parchi, तुमच्या डॉक्टरांचा औषध सहाय्यक.\n\n• औषधांच्या माहितीसाठी "औषध" लिहा किंवा voice note पाठवा.\n• औषध घेतले असल्यास स्मरणपत्रातील बटण दाबा.\n• मदत हवी असल्यास "मदत" लिहा.`,
+    pickWho: "या नंबरवर एकापेक्षा जास्त रुग्ण जोडलेले आहेत. कोणाच्या औषधांची माहिती हवी आहे?",
+    useButtons: "या नंबरवर एकापेक्षा जास्त रुग्ण आहेत, म्हणून कृपया औषधाच्या स्मरणपत्रातील बटण दाबून सांगा.",
   },
 } as const;
 
@@ -119,44 +125,59 @@ export async function handleConversation(repos: ParchiRepositories, msg: Extract
   const cfg = getWhatsAppConfig();
   const from = normalizePhone(msg.from);
   const allowed = cfg.enabled && cfg.provider === "meta" && cfg.allowed.includes(from);
-  const patient = allowed ? await patientForSender(from) : null;
-  const l = lang(patient?.language);
+  // A number may be shared (family phone): every consented patient on it, most recently active first.
+  const people = allowed ? (await patientsForSender(from)).filter((p) => p.consent) : [];
+  const patient = people.length === 1 ? people[0] : null;
+  const shared = people.length > 1;
+  const l = lang(people[0]?.language);
 
   let text: string | null = msg.kind === "text" ? msg.text : null;
-  if (msg.kind === "audio" && patient) {
+  if (msg.kind === "audio" && people.length) {
     const audio = await downloadVoiceNote(msg.mediaId).catch(() => null);
     text = audio ? await transcribeVoiceNote(audio).catch(() => null) : null;
   }
-  const intent: AssistantIntent = text ? (ruleIntent(text) ?? (await aiIntent(text)) ?? "other") : "other";
-  // Dose reports are recorded only from the deterministic rules (an explicit "le li" / "nahi li"); an AI-only reading asks to confirm.
   const ruled = text ? ruleIntent(text) : null;
+  const intent: AssistantIntent = text ? (ruled ?? (await aiIntent(text)) ?? "other") : "other";
+  // Dose reports are recorded only from the deterministic rules (an explicit "le li" / "nahi li"); an AI-only reading asks to confirm.
   const recordIntent = ruled && (ruled === "taken" || ruled === "not_taken" || ruled === "need_help") ? toReplyIntent(ruled) : "UNKNOWN";
   const outcome = await processInboundMessage(repos, msg.kind === "audio"
     ? { kind: "text", id: msg.id, from: msg.from, timestamp: msg.timestamp, contextId: msg.contextId, text: text ?? "", intent: recordIntent, via: "audio" }
     : { ...msg, intent: recordIntent }, ctx);
-  if (outcome.duplicate || !allowed) return outcome;
-  if (!patient) return outcome; // unknown or ambiguous sender: nothing is disclosed or recorded against anyone
-  if (!patient.consent) return outcome; // opted out: no replies
+  // Duplicates, non-allow-listed or unknown senders and opted-out patients get no reply (nothing is disclosed).
+  if (outcome.duplicate || !allowed || !people.length) return outcome;
   const voice = msg.kind === "audio";
   if (voice && !text) { await reply(from, R[l].voiceFail); return outcome; }
 
   switch (intent) {
-    case "greeting": await reply(from, R[l].greeting(firstName(patient.name))); break;
-    case "prescription": await sendPrescription(from, patient.id, l, voice); break;
+    case "greeting": await reply(from, patient ? R[l].greeting(firstName(patient.name)) : R[l].greetingShared); break;
+    case "prescription":
+      if (patient) await sendPrescription(from, patient.id, l, voice);
+      else await sendPatientPicker(from, people, l, voice, ctx.secret);
+      break;
     case "taken":
     case "not_taken": {
       if (recordIntent === "UNKNOWN") { await reply(from, R[l].confirm); break; }
-      const outcomeName = intent === "taken" ? "taken" : "not_taken";
-      const recorded = outcome.processingStatus === "response_recorded" || (await recordLatestDueDose(patient.id, outcomeName).catch(() => false));
+      if (outcome.processingStatus === "response_recorded") { await reply(from, intent === "taken" ? R[l].taken : R[l].notTaken); break; }
+      if (shared) { await reply(from, R[l].useButtons); break; } // which patient's dose is ambiguous: use the dose-bound buttons
+      const recorded = await recordLatestDueDose(patient!.id, intent === "taken" ? "taken" : "not_taken").catch(() => false);
       await reply(from, recorded ? (intent === "taken" ? R[l].taken : R[l].notTaken) : R[l].noDose);
       break;
     }
-    case "need_help": await recordHelp(patient.id).catch(() => false); await reply(from, R[l].help); break;
-    case "stop": await recordOptOut(patient.id); await reply(from, R[l].stop); break;
+    case "need_help": await recordHelp(people[0].id).catch(() => false); await reply(from, R[l].help); break;
+    case "stop": for (const p of people) await recordOptOut(p.id); await reply(from, R[l].stop); break; // the phone owner opts the whole number out
     case "medical_question": await reply(from, R[l].medical); break;
     default: await reply(from, R[l].other);
   }
   return outcome;
+}
+
+/** "Whose medicine?" with one signed button per patient on this number (up to three, most recently active first). */
+async function sendPatientPicker(to: string, people: { id: string; name: string }[], l: Lang, voice: boolean, secret: string) {
+  const seen = new Set<string>();
+  const buttons = people.filter((p) => { const n = firstName(p.name).toLowerCase(); if (seen.has(n)) return false; seen.add(n); return true; })
+    .slice(0, 3).map((p) => ({ id: makePatientPickRef(p.id, voice, secret), title: [...(firstName(p.name) || "Patient")].slice(0, 20).join("") }));
+  try { await sendReplyButtons(to, R[l].pickWho, buttons); }
+  catch (e) { console.warn(`[parchi:assistant] picker failed code=${e instanceof WhatsAppError ? e.code : (e as Error).name}`); }
 }
 
 /**
@@ -167,8 +188,15 @@ export async function followUpButton(msg: Extract<InboundMessage, { kind: "butto
   const cfg = getWhatsAppConfig();
   const from = normalizePhone(msg.from);
   if (outcome.duplicate || !cfg.enabled || cfg.provider !== "meta" || !cfg.allowed.includes(from)) return;
-  const patient = await patientForSender(from);
-  const l = lang(patient?.language);
+  const people = (await patientsForSender(from)).filter((p) => p.consent);
+  const l = lang(people[0]?.language);
+  // "Whose medicine?" answer: send that patient's approved prescription, only for a consented patient on this very number.
+  const pick = readPatientPickRef(msg.payload, refSecret);
+  if (pick) {
+    const chosen = people.find((p) => p.id === pick.patientId);
+    if (chosen) await sendPrescription(from, chosen.id, lang(chosen.language), pick.voice);
+    return;
+  }
   const ref = readReminderRef(msg.payload, refSecret);
   if (!ref) return;
   const ack = ref.intent === "TAKEN" ? R[l].taken : ref.intent === "NOT_YET" ? R[l].notTaken : R[l].help;

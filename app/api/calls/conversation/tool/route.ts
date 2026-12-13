@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { RevisionSnapshot } from "@/lib/confirm";
+import { verifyCallPin } from "@/lib/calls/agentCall";
 import { verifyConversationTool } from "@/lib/calls/conversation";
 import { getCallContext, getCallStartedRevision, getStartContext, logEvent } from "@/lib/db/calls";
 import { getDb } from "@/lib/db/client";
@@ -14,7 +15,8 @@ export const dynamic = "force-dynamic";
 /** ElevenLabs server-side webhook tool. Configure a single tool with the signed call token as Bearer auth. */
 const Body = z.object({
   callRef: z.string().min(8).max(64),
-  action: z.enum(["instructions", "repeat", "doses", "dose", "medication_response", "assistance", "callback"]),
+  action: z.enum(["verify_pin", "instructions", "repeat", "doses", "dose", "medication_response", "assistance", "callback"]),
+  pin: z.string().max(40).optional(), // spoken 6-digit prescription PIN (verify_pin only); never stored or logged
   medicineId: z.string().max(64).optional(),
   doseEventId: z.string().max(150).optional(),
   response: z.enum(["taken", "not_taken"]).optional(),
@@ -28,7 +30,16 @@ export async function POST(req: Request) {
   const b = body.data;
   if (!verifyConversationTool((req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, ""), b.callRef)) return fail(401);
   const call = await getCallContext(b.callRef);
-  if (!call || call.stage !== "confirmed") return fail(403);
+  if (!call) return fail(403);
+  if (b.action === "verify_pin") {
+    // ElevenLabs end-to-end calls: nothing is disclosed until the spoken PIN matches this call's current approved revision.
+    const current = await getStartContext(call.prescriptionId);
+    if (!current || !current.consent || current.status !== "confirmed" || current.patientId !== call.patientId) return fail(409);
+    const started = await getCallStartedRevision(call.key);
+    if (!started || started !== current.currentRevisionId) return fail(409);
+    return Response.json(await verifyCallPin(call, started, b.pin ?? ""));
+  }
+  if (call.stage !== "confirmed") return fail(403);
   const current = await getStartContext(call.prescriptionId);
   if (!current || !current.consent || current.status !== "confirmed" || current.patientId !== call.patientId || !current.currentRevisionId) return fail(409);
   if ((await getCallStartedRevision(call.key)) !== current.currentRevisionId) return fail(409);

@@ -1,0 +1,560 @@
+{
+ "language_code": "hin",
+ "language_probability": 0.97,
+ "text": "Namaste, kya takleef hai? Doctor sahab, teen din se bukhar hai aur gale mein dard hai. Khansi ya ulti? Khansi nahi hai, lekin raat ko sir dard hota hai. Theek hai, main dekhta hoon.",
+ "words": [
+  {
+   "text": "Namaste,",
+   "type": "word",
+   "start": 0.0,
+   "end": 0.4,
+   "speaker_id": "speaker_0",
+   "logprob": -0.1
+  },
+  {
+   "text": " ",
+   "type": "spacing",
+   "start": 0.4,
+   "end": 0.4,
+   "speaker_id": "speaker_0",
+   "logprob": 0
+  },
+  {
+   "text": "kya",
+   "type": "word",
+   "start": 0.4,
+   "end": 0.8,
+   "speaker_id": "speaker_0",
+   "logprob": -0.1
+  },
+  {
+   "text": " ",
+   "type": "spacing",
+   "start": 0.8,
+   "end": 0.8,
+   "speaker_id": "speaker_0",
+   "logprob": 0
+  },
+  {
+   "text": "takleef",
+   "type": "word",
+   "start": 0.8,
+   "end": 1.2,
+   "speaker_id": "speaker_0",
+   "logprob": -0.1
+  },
+  {
+   "text": " ",
+   "type": "spacing",
+   "start": 1.2,
+   "end": 1.2,
+   "speaker_id": "speaker_0",
+   "logprob": 0
+  },
+  {
+   "text": "hai?",
+   "type": "word",
+   "start": 1.2,
+   "end": 1.6,
+   "speaker_id": "speaker_0",
+   "logprob": -0.1
+  },
+  {
+   "text": " ",
+   "type": "spacing",
+   "start": 1.6,
+   "end": 1.6,
+   "speaker_id": "speaker_0",
+   "logprob": 0
+  },
+  {
+   "text": "Doctor",
+   "type": "word",
+   "start": 1.9,
+   "end": 2.3,
+   "speaker_id": "speaker_1",
+   "logprob": -0.1
+  },
+  {
+   "text": " ",
+   "type": "spacing",
+   "start": 2.3,
+   "end": 2.3,
+   "speaker_id": "speaker_1",
+   "logprob": 0
+  },
+  {
+   "text": "sahab,",
+   "type": "word",
+   "start": 2.3,
+   "end": 2.7,
+   "speaker_id": "speaker_1",
+   "logprob": -0.1
+  },
+  {
+   "text": " ",
+   "type": "spacing",
+   "start": 2.7,
+   "end": 2.7,
+   "speaker_id": "speaker_1",
+   "logprob": 0
+  },
+  {
+   "text": "teen",
+   "type": "word",
+   "start": 2.7,
+   "end": 3.1,
+   "speaker_id": "speaker_1",
+   "logprob": -0.1
+  },
+  {
+   "text": " ",
+   "type": "spacing",
+   "start": 3.1,
+   "end": 3.1,
+   "speaker_id": "speaker_1",
+   "logprob": 0
+  },
+  {
+   "text": "din",
+   "type": "word",
+   "start": 3.1,
+   "end": 3.5,
+   "speaker_id": "speaker_1",
+   "logprob": -0.1
+  },
+  {
+   "text": " ",
+   "type": "spacing",
+   "start": 3.5,
+   "end": 3.5,
+   "speaker_id": "speaker_1",
+   "logprob": 0
+  },
+  {
+   "text": "se",
+   "type": "word",
+   "start": 3.5,
+   "end": 3.9,
+   "speaker_id": "speaker_1",
+   "logprob": -0.1
+  },
+  {
+   "text": " ",
+   "type": "spacing",
+   "start": 3.9,
+   "end": 3.9,
+   "speaker_id": "speaker_1",
+   "logprob": 0
+  },
+  {
+   "text": "bukhar",
+   "type": "word",
+   "start": 3.9,
+   "end": 4.3,
+   "speaker_id": "speaker_1",
+   "logprob": -0.1
+  },
+  {
+   "text": " ",
+   "type": "spacing",
+   "start": 4.3,
+   "end": 4.3,
+   "speaker_id": "speaker_1",
+   "logprob": 0
+  },
+  {
+   "text": "hai",
+   "type": "word",
+   "start": 4.3,
+   "end": 4.7,
+   "speaker_id": "speaker_1",
+   "logprob": -0.1
+  },
+  {
+   "text": " ",
+   "type": "spacing",
+   "start": 4.7,
+   "end": 4.7,
+   "speaker_id": "speaker_1",
+   "logprob": 0
+  },
+  {
+   "text": "aur",
+   "type": "word",
+   "start": 4.7,
+   "end": 5.1,
+   "speaker_id": "speaker_1",
+   "logprob": -0.1
+  },
+  {
+   "text": " ",
+   "type": "spacing",
+   "start": 5.1,
+   "end": 5.1,
+   "speaker_id": "speaker_1",
+   "logprob": 0
+  },
+  {
+   "text": "gale",
+   "type": "word",
+   "start": 5.1,
+   "end": 5.5,
+   "speaker_id": "speaker_1",
+   "logprob": -0.1
+  },
+  {
+   "text": " ",
+   "type": "spacing",
+   "start": 5.5,
+   "end": 5.5,
+   "speaker_id": "speaker_1",
+   "logprob": 0
+  },
+  {
+   "text": "mein",
+   "type": "word",
+   "start": 5.5,
+   "end": 5.9,
+   "speaker_id": "speaker_1",
+   "logprob": -0.1
+  },
+  {
+   "text": " ",
+   "type": "spacing",
+   "start": 5.9,
+   "end": 5.9,
+   "speaker_id": "speaker_1",
+   "logprob": 0
+  },
+  {
+   "text": "dard",
+   "type": "word",
+   "start": 5.9,
+   "end": 6.3,
+   "speaker_id": "speaker_1",
+   "logprob": -0.1
+  },
+  {
+   "text": " ",
+   "type": "spacing",
+   "start": 6.3,
+   "end": 6.3,
+   "speaker_id": "speaker_1",
+   "logprob": 0
+  },
+  {
+   "text": "hai.",
+   "type": "word",
+   "start": 6.3,
+   "end": 6.7,
+   "speaker_id": "speaker_1",
+   "logprob": -0.1
+  },
+  {
+   "text": " ",
+   "type": "spacing",
+   "start": 6.7,
+   "end": 6.7,
+   "speaker_id": "speaker_1",
+   "logprob": 0
+  },
+  {
+   "text": "Khansi",
+   "type": "word",
+   "start": 7.0,
+   "end": 7.4,
+   "speaker_id": "speaker_0",
+   "logprob": -0.1
+  },
+  {
+   "text": " ",
+   "type": "spacing",
+   "start": 7.4,
+   "end": 7.4,
+   "speaker_id": "speaker_0",
+   "logprob": 0
+  },
+  {
+   "text": "ya",
+   "type": "word",
+   "start": 7.4,
+   "end": 7.8,
+   "speaker_id": "speaker_0",
+   "logprob": -0.1
+  },
+  {
+   "text": " ",
+   "type": "spacing",
+   "start": 7.8,
+   "end": 7.8,
+   "speaker_id": "speaker_0",
+   "logprob": 0
+  },
+  {
+   "text": "ulti?",
+   "type": "word",
+   "start": 7.8,
+   "end": 8.2,
+   "speaker_id": "speaker_0",
+   "logprob": -0.1
+  },
+  {
+   "text": " ",
+   "type": "spacing",
+   "start": 8.2,
+   "end": 8.2,
+   "speaker_id": "speaker_0",
+   "logprob": 0
+  },
+  {
+   "text": "Khansi",
+   "type": "word",
+   "start": 8.5,
+   "end": 8.9,
+   "speaker_id": "speaker_1",
+   "logprob": -0.1
+  },
+  {
+   "text": " ",
+   "type": "spacing",
+   "start": 8.9,
+   "end": 8.9,
+   "speaker_id": "speaker_1",
+   "logprob": 0
+  },
+  {
+   "text": "nahi",
+   "type": "word",
+   "start": 8.9,
+   "end": 9.3,
+   "speaker_id": "speaker_1",
+   "logprob": -0.1
+  },
+  {
+   "text": " ",
+   "type": "spacing",
+   "start": 9.3,
+   "end": 9.3,
+   "speaker_id": "speaker_1",
+   "logprob": 0
+  },
+  {
+   "text": "hai,",
+   "type": "word",
+   "start": 9.3,
+   "end": 9.7,
+   "speaker_id": "speaker_1",
+   "logprob": -0.1
+  },
+  {
+   "text": " ",
+   "type": "spacing",
+   "start": 9.7,
+   "end": 9.7,
+   "speaker_id": "speaker_1",
+   "logprob": 0
+  },
+  {
+   "text": "lekin",
+   "type": "word",
+   "start": 9.7,
+   "end": 10.1,
+   "speaker_id": "speaker_1",
+   "logprob": -0.1
+  },
+  {
+   "text": " ",
+   "type": "spacing",
+   "start": 10.1,
+   "end": 10.1,
+   "speaker_id": "speaker_1",
+   "logprob": 0
+  },
+  {
+   "text": "raat",
+   "type": "word",
+   "start": 10.1,
+   "end": 10.5,
+   "speaker_id": "speaker_1",
+   "logprob": -0.1
+  },
+  {
+   "text": " ",
+   "type": "spacing",
+   "start": 10.5,
+   "end": 10.5,
+   "speaker_id": "speaker_1",
+   "logprob": 0
+  },
+  {
+   "text": "ko",
+   "type": "word",
+   "start": 10.5,
+   "end": 10.9,
+   "speaker_id": "speaker_1",
+   "logprob": -0.1
+  },
+  {
+   "text": " ",
+   "type": "spacing",
+   "start": 10.9,
+   "end": 10.9,
+   "speaker_id": "speaker_1",
+   "logprob": 0
+  },
+  {
+   "text": "sir",
+   "type": "word",
+   "start": 10.9,
+   "end": 11.3,
+   "speaker_id": "speaker_1",
+   "logprob": -0.1
+  },
+  {
+   "text": " ",
+   "type": "spacing",
+   "start": 11.3,
+   "end": 11.3,
+   "speaker_id": "speaker_1",
+   "logprob": 0
+  },
+  {
+   "text": "dard",
+   "type": "word",
+   "start": 11.3,
+   "end": 11.7,
+   "speaker_id": "speaker_1",
+   "logprob": -0.1
+  },
+  {
+   "text": " ",
+   "type": "spacing",
+   "start": 11.7,
+   "end": 11.7,
+   "speaker_id": "speaker_1",
+   "logprob": 0
+  },
+  {
+   "text": "hota",
+   "type": "word",
+   "start": 11.7,
+   "end": 12.1,
+   "speaker_id": "speaker_1",
+   "logprob": -0.1
+  },
+  {
+   "text": " ",
+   "type": "spacing",
+   "start": 12.1,
+   "end": 12.1,
+   "speaker_id": "speaker_1",
+   "logprob": 0
+  },
+  {
+   "text": "(coughs)",
+   "type": "audio_event",
+   "start": 12.800000000000008,
+   "end": 12.800000000000008,
+   "speaker_id": "speaker_1",
+   "logprob": 0
+  },
+  {
+   "text": "hai.",
+   "type": "word",
+   "start": 12.1,
+   "end": 12.5,
+   "speaker_id": "speaker_1",
+   "logprob": -0.1
+  },
+  {
+   "text": " ",
+   "type": "spacing",
+   "start": 12.5,
+   "end": 12.5,
+   "speaker_id": "speaker_1",
+   "logprob": 0
+  },
+  {
+   "text": "Theek",
+   "type": "word",
+   "start": 12.8,
+   "end": 13.2,
+   "speaker_id": "speaker_0",
+   "logprob": -0.1
+  },
+  {
+   "text": " ",
+   "type": "spacing",
+   "start": 13.2,
+   "end": 13.2,
+   "speaker_id": "speaker_0",
+   "logprob": 0
+  },
+  {
+   "text": "hai,",
+   "type": "word",
+   "start": 13.2,
+   "end": 13.6,
+   "speaker_id": "speaker_0",
+   "logprob": -0.1
+  },
+  {
+   "text": " ",
+   "type": "spacing",
+   "start": 13.6,
+   "end": 13.6,
+   "speaker_id": "speaker_0",
+   "logprob": 0
+  },
+  {
+   "text": "main",
+   "type": "word",
+   "start": 13.6,
+   "end": 14.0,
+   "speaker_id": "speaker_0",
+   "logprob": -0.1
+  },
+  {
+   "text": " ",
+   "type": "spacing",
+   "start": 14.0,
+   "end": 14.0,
+   "speaker_id": "speaker_0",
+   "logprob": 0
+  },
+  {
+   "text": "dekhta",
+   "type": "word",
+   "start": 14.0,
+   "end": 14.4,
+   "speaker_id": "speaker_0",
+   "logprob": -0.1
+  },
+  {
+   "text": " ",
+   "type": "spacing",
+   "start": 14.4,
+   "end": 14.4,
+   "speaker_id": "speaker_0",
+   "logprob": 0
+  },
+  {
+   "text": "hoon.",
+   "type": "word",
+   "start": 14.4,
+   "end": 14.8,
+   "speaker_id": "speaker_0",
+   "logprob": -0.1
+  },
+  {
+   "text": " ",
+   "type": "spacing",
+   "start": 14.8,
+   "end": 14.8,
+   "speaker_id": "speaker_0",
+   "logprob": 0
+  }
+ ],
+ "audio_duration_secs": 15.1
+}

@@ -1,3 +1,4 @@
+import { pendingSymptoms, confirmedSymptoms } from "./consultation";
 import { duplicateIngredients } from "./catalog";
 import { viewMatch } from "./medicines/draftMatch";
 import { resolveForm } from "./medicines/form";
@@ -35,6 +36,10 @@ export function validateDraft(rx: Pick<Prescription, "draft" | "unplaced" | "ack
   if (!d.medicines.length) issues.push({ key: "no-meds", level: "warning", message: "No medicines in this draft. Add one if any were dictated." });
   if (!d.diagnosis) issues.push({ key: "no-dx", level: "warning", message: "No diagnosis / complaint recorded. Add it if the doctor dictated one." });
   if (d.follow_up_days === null) issues.push({ key: "no-fu", level: "warning", message: "No follow-up interval recorded." });
+
+  const pending = pendingSymptoms(d);
+  if (pending.length) issues.push({ key: "symptoms-unreviewed", level: "blocker", field: "symptoms", message: `${pending.length} consultation symptom(s) are still unreviewed. Confirm each one, edit it, or remove it. Unconfirmed symptoms are never signed.` });
+  if ((d.symptoms ?? []).some((s) => s.status === "confirmed" && !s.text.trim())) issues.push({ key: "symptoms-empty", level: "blocker", field: "symptoms", message: "A confirmed symptom has no text. Fill it in or remove it." });
 
   d.medicines.forEach((m, i) => {
     const label = m.name || `Medicine ${i + 1}`;
@@ -111,7 +116,9 @@ export const blockers = (issues: Issue[]) => issues.filter((i) => i.level === "b
 
 /** Fingerprint of confirmed content: any change after confirmation invalidates it. */
 export function fingerprint(d: DraftState): string {
-  const s = JSON.stringify(toSchemaDraft(d));
+  // Doctor-confirmed symptoms are signed content; with none, the fingerprint is unchanged from before this feature.
+  const sym = confirmedSymptoms(d);
+  const s = JSON.stringify(sym.length ? { ...toSchemaDraft(d), symptoms: sym.map((x) => ({ t: x.text.trim(), e: x.evidence.map((e) => `${e.turn}:${e.quote}`) })) } : toSchemaDraft(d));
   let h = 5381;
   for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
   return (h >>> 0).toString(16).padStart(8, "0");

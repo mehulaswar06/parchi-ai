@@ -18,8 +18,9 @@ import { planAudioRef, planConfirm, planDraftPatch, planReopen, notFound, type C
 import { seedData } from "./seed";
 import type { AcceptInput, MedicationSchedule } from "../schedule/engine";
 import { planAccept, planPropose, planSkip, type ScheduleRejection } from "../schedule/plan";
-import { attemptId, buildAttempt, checkEligibility, type DispatchAttempt, type DispatchChannel, type IneligibleReason, type ReminderPayload } from "../schedule/dispatch";
+import { applyProviderStatus, attemptId, buildAttempt, checkEligibility, MAX_SEND_CLAIMS, ReminderSendError, type DispatchAttempt, type DispatchChannel, type IneligibleReason, type OutboundReminder, type ReminderPayload, type ReminderSender } from "../schedule/dispatch";
 import { DEFAULT_REMINDER_CONFIG } from "../schedule/config";
+import { MAX_FOLLOWUP_CLAIMS, buildFollowUp, channelOf, checkCourseEnded, checkSendable, followUpId, type CourseFollowUp, type FollowUpSender, type OutboundFollowUp } from "../schedule/followUp";
 
 /**
  * Repository layer.
@@ -45,6 +46,8 @@ export interface Tx {
   getDispatchAttempt(id: string): Promise<DispatchAttempt | null>;
   putSchedule(s: MedicationSchedule): void;
   putDispatchAttempt(a: DispatchAttempt): void;
+  getCourseFollowUp(id: string): Promise<CourseFollowUp | null>;
+  putCourseFollowUp(f: CourseFollowUp): void;
   getChannelEvent(id: string): Promise<ChannelEvent | null>;
   putChannelEvent(e: ChannelEvent): void;
   putPatient(p: Patient): void;
@@ -69,6 +72,7 @@ export interface StorageBackend {
   /** Events with fromIso <= scheduledAt <= toIso (any status; callers filter). */
   listEventsBetween(fromIso: string, toIso: string): Promise<DoseEvent[]>;
   listDispatchAttempts(): Promise<DispatchAttempt[]>;
+  listCourseFollowUps(): Promise<CourseFollowUp[]>;
   listChannelEvents(): Promise<ChannelEvent[]>;
   isSeeded(): Promise<boolean>;
   markSeeded(at: string): Promise<void>;
@@ -79,6 +83,7 @@ export interface StorageBackend {
 export type Result<T> = ({ ok: true } & T) | Rejection;
 
 const nowIso = () => new Date().toISOString();
+const byNewestPrepared = (a: { preparedAt: string }, b: { preparedAt: string }) => b.preparedAt.localeCompare(a.preparedAt);
 const byNewest = <T extends { createdAt: string }>(a: T, b: T) => b.createdAt.localeCompare(a.createdAt);
 
 export class ParchiRepositories {
@@ -289,6 +294,157 @@ export class ParchiRepositories {
       return { now, checked: candidates.length, prepared, skipped, completedSchedules: completed };
     },
     attempts: () => this.backend.listDispatchAttempts(),
+
+    /**
+     * Send prepared reminders through `sender`, once each. Per attempt: (1) CLAIM in a committed transaction
+     * (prepared -> sending; the backend serialises transactions per environment, so only one concurrent worker wins),
+     * re-checking eligibility; (2) call the provider OUTSIDE any transaction; (3) record sent/failed. A retry or a
+     * concurrent worker finds status != "prepared" and does nothing. Only a failure that provably never reached the
+     * provider returns the attempt to "prepared" (bounded by MAX_SEND_CLAIMS). Never marks a dose taken.
+     */
+    sendPrepared: async (sender: ReminderSender, opts: { graceMinutes?: number } = {}) => {
+      const now = this.clock();
+      const grace = opts.graceMinutes ?? DEFAULT_REMINDER_CONFIG.dispatchGraceMinutes;
+      const out = { considered: 0, sent: 0, failed: 0, retryable: 0, skipped: 0, notClaimed: 0 };
+      const due = (await this.backend.listDispatchAttempts()).filter((a) => a.status === "prepared" && a.channel === sender.channel);
+      for (const c of due) {
+        out.considered++;
+        const claim = await this.backend.transaction(async (tx) => {
+          const [a, event] = await Promise.all([tx.getDispatchAttempt(c.id), tx.getDoseEvent(c.doseEventId)]);
+          if (!a || a.status !== "prepared") return { kind: "lost" as const };
+          const [schedule, rx, revisions, patient] = await Promise.all([event ? tx.getSchedule(event.scheduleId) : null, tx.getPrescription(a.prescriptionId), tx.getRevisions(a.prescriptionId), tx.getPatient(a.patientId)]);
+          const el = checkEligibility({ event, schedule, rx, revisions, patient, existingAttempt: null }, now, grace);
+          if (!el.ok) { tx.putDispatchAttempt({ ...a, status: "skipped", skippedReason: el.reason, statusUpdatedAt: now }); return { kind: "skipped" as const }; }
+          const med = revisions.find((r) => r.status === "confirmed")?.medicines.find((m) => m.id === event!.medicineId);
+          if (!med || !patient!.phone.replace(/\D/g, "")) { tx.putDispatchAttempt({ ...a, status: "skipped", skippedReason: "missing_records", statusUpdatedAt: now }); return { kind: "skipped" as const }; }
+          tx.putDispatchAttempt({ ...a, status: "sending", claimedAt: now, sendCount: (a.sendCount ?? 0) + 1, statusUpdatedAt: now });
+          const msg: OutboundReminder = {
+            attemptId: a.id, doseEventId: a.doseEventId, to: patient!.phone, language: patient!.language, patientName: patient!.name,
+            medicineName: med.verifiedName ?? med.spokenName, localTime: event!.localTime, unitsPerAdministration: event!.unitsPerAdministration, unitType: event!.unitType,
+          };
+          return { kind: "claimed" as const, msg, sendCount: (a.sendCount ?? 0) + 1 };
+        });
+        if (claim.kind === "lost") { out.notClaimed++; continue; }
+        if (claim.kind === "skipped") { out.skipped++; continue; }
+        let result: { providerMessageId: string } | { error: ReminderSendError | Error };
+        try { result = await sender.send(claim.msg); } catch (e) { result = { error: e as Error }; }
+        const at = this.clock();
+        await this.backend.transaction(async (tx) => {
+          const a = await tx.getDispatchAttempt(c.id);
+          if (!a) return;
+          if ("providerMessageId" in result) { tx.putDispatchAttempt({ ...a, status: "sent", providerConfirmed: true, providerMessageId: result.providerMessageId, sentAt: at, statusUpdatedAt: at }); return; }
+          const err = result.error instanceof ReminderSendError ? result.error : null;
+          const retry = !!err?.definitelyNotSent && claim.sendCount < MAX_SEND_CLAIMS;
+          tx.putDispatchAttempt({ ...a, status: retry ? "prepared" : "failed", failedAt: retry ? null : at, outcomeUnknown: !err?.definitelyNotSent, errorCodes: [err?.code ?? "send_error"], statusUpdatedAt: at });
+        });
+        if ("providerMessageId" in result) {
+          out.sent++;
+          // A status callback can beat our own "sent" write (it was unmatched then): replay stored statuses for this message id.
+          const early = (await this.backend.listChannelEvents()).filter((e) => e.eventType === "message_status" && e.providerMessageId === result.providerMessageId);
+          for (const e of early.sort((x, y) => (x.providerTimestamp ?? x.receivedAt).localeCompare(y.providerTimestamp ?? y.receivedAt))) {
+            if (e.providerStatus === "sent" || e.providerStatus === "delivered" || e.providerStatus === "read" || e.providerStatus === "failed")
+              await this.dispatch.recordProviderStatus(e.providerMessageId, e.providerStatus, e.providerTimestamp ?? e.receivedAt, e.errorCodes);
+          }
+        } else if (!!(result.error as ReminderSendError).definitelyNotSent && claim.sendCount < MAX_SEND_CLAIMS) out.retryable++; else out.failed++;
+      }
+      return out;
+    },
+
+    /** Fold a provider delivery callback (by provider message id) into the attempt. Idempotent and monotonic; never touches adherence. */
+    recordProviderStatus: async (providerMessageId: string, status: "sent" | "delivered" | "read" | "failed", at: string, errorCodes: number[] = []) => {
+      const hit = (await this.backend.listDispatchAttempts()).find((a) => a.providerMessageId === providerMessageId);
+      if (!hit) return null;
+      return this.backend.transaction(async (tx) => {
+        const a = await tx.getDispatchAttempt(hit.id);
+        if (!a) return null;
+        const n = applyProviderStatus(a, status, at, errorCodes);
+        if (n !== a) tx.putDispatchAttempt(n);
+        return n;
+      });
+    },
+  };
+
+  // ------------------------------------------------------------ end-of-course follow-up (parchi-ai-aad)
+  readonly followUps = {
+    list: () => this.backend.listCourseFollowUps().then((l) => l.sort(byNewestPrepared)),
+    get: (id: string) => this.backend.transaction((tx) => tx.getCourseFollowUp(id)),
+
+    /**
+     * Create the follow-up for every prescription whose current-revision course has just ended. The id is derived from
+     * (prescription, revision), so a course is prepared at most once however often the worker runs. Nothing is sent here.
+     */
+    prepareDue: async (): Promise<{ prepared: number; checked: number }> => {
+      const now = this.clock();
+      const rxIds = [...new Set((await this.backend.listSchedules()).filter((s) => s.status === "completed").map((s) => s.prescriptionId))];
+      let prepared = 0;
+      for (const rxId of rxIds) {
+        const made = await this.backend.transaction(async (tx) => {
+          const [rx, revisions, schedules] = await Promise.all([tx.getPrescription(rxId), tx.getRevisions(rxId), tx.getSchedules(rxId)]);
+          const patient = rx ? await tx.getPatient(rx.patientId) : null;
+          const c = checkCourseEnded({ rx, revisions, schedules, patient }, now);
+          if (!c.ok) return false;
+          if (await tx.getCourseFollowUp(followUpId(rxId, c.revision))) return false; // fires once per course
+          tx.putCourseFollowUp(buildFollowUp(rx!, c.revision, c.courseEndedAt, now));
+          return true;
+        });
+        if (made) prepared++;
+      }
+      return { prepared, checked: rxIds.length };
+    },
+
+    /**
+     * Send prepared follow-up attempts of one channel, once each. Same protocol as dispatch.sendPrepared: CLAIM (prepared ->
+     * sending) in a committed transaction, call the provider outside any transaction, then record sent/failed. A "sending"
+     * attempt is never retried; only a failure that provably never reached the provider returns to "prepared" (bounded).
+     */
+    sendPrepared: async (sender: FollowUpSender) => {
+      const out = { considered: 0, sent: 0, failed: 0, retryable: 0, skipped: 0, notClaimed: 0 };
+      for (const f0 of await this.backend.listCourseFollowUps()) {
+        for (const key of Object.keys(f0.attempts) as (keyof CourseFollowUp["attempts"])[]) {
+          if (channelOf(key) !== sender.channel || f0.attempts[key].status !== "prepared") continue;
+          out.considered++;
+          const now = this.clock();
+          const claim = await this.backend.transaction(async (tx) => {
+            const f = await tx.getCourseFollowUp(f0.id);
+            if (!f || f.attempts[key].status !== "prepared") return { kind: "lost" as const };
+            const [rx, revisions, patient] = await Promise.all([tx.getPrescription(f.prescriptionId), tx.getRevisions(f.prescriptionId), tx.getPatient(f.patientId)]);
+            const el = checkSendable(f, { rx, revisions, patient });
+            const a = f.attempts[key];
+            if (!el.ok) { tx.putCourseFollowUp({ ...f, attempts: { ...f.attempts, [key]: { ...a, status: "skipped", skippedReason: el.reason } } }); return { kind: "skipped" as const }; }
+            const sendCount = a.sendCount + 1;
+            tx.putCourseFollowUp({ ...f, attempts: { ...f.attempts, [key]: { ...a, status: "sending", claimedAt: now, sendCount } } });
+            const msg: OutboundFollowUp = { followUpId: f.id, attemptKey: key, to: patient!.phone, language: patient!.language, patientName: patient!.name };
+            return { kind: "claimed" as const, msg, sendCount };
+          });
+          if (claim.kind === "lost") { out.notClaimed++; continue; }
+          if (claim.kind === "skipped") { out.skipped++; continue; }
+          let result: { providerMessageId: string } | { error: Error };
+          try { result = await sender.send(claim.msg); } catch (e) { result = { error: e as Error }; }
+          const at = this.clock();
+          const err = "error" in result ? (result.error instanceof ReminderSendError ? result.error : null) : null;
+          const retry = "error" in result && !!err?.definitelyNotSent && claim.sendCount < MAX_FOLLOWUP_CLAIMS;
+          await this.backend.transaction(async (tx) => {
+            const f = await tx.getCourseFollowUp(f0.id);
+            if (!f) return;
+            const a = f.attempts[key];
+            const next = "providerMessageId" in result
+              ? { ...a, status: "sent" as const, providerMessageId: result.providerMessageId, sentAt: at }
+              : { ...a, status: retry ? ("prepared" as const) : ("failed" as const), failedAt: retry ? null : at, outcomeUnknown: !err?.definitelyNotSent, errorCodes: [err?.code ?? "send_error"] };
+            tx.putCourseFollowUp({ ...f, attempts: { ...f.attempts, [key]: next } });
+          });
+          if ("providerMessageId" in result) out.sent++; else if (retry) out.retryable++; else out.failed++;
+        }
+      }
+      return out;
+    },
+
+    /** Follow-ups that need a doctor but whose assistance request has not been recorded yet (worker heals a crash between the two writes). */
+    pendingAssistance: () => this.backend.listCourseFollowUps().then((l) => l.filter((f) => f.status === "needs_doctor" && !f.assistanceRaisedAt)),
+    markAssistanceRaised: (id: string): Promise<void> =>
+      this.backend.transaction(async (tx) => {
+        const f = await tx.getCourseFollowUp(id);
+        if (f && !f.assistanceRaisedAt) tx.putCourseFollowUp({ ...f, assistanceRaisedAt: this.clock() });
+      }),
   };
 
   /** Active schedules whose every event is in the past become "completed" (events keep their own status). */

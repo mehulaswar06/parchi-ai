@@ -1,5 +1,6 @@
 "use client";
 
+import { LANGUAGE_CODES, languageLabel } from "@/lib/languages";
 import type { Language, Patient, Sex } from "@/lib/types";
 import { Label } from "./ui";
 
@@ -45,9 +46,9 @@ export function PatientForm({ value, onChange, showErrors }: { value: PatientDra
       <fieldset className="col-span-2 sm:col-span-1">
         <Label>Preferred language</Label>
         <div className="grid grid-cols-2 gap-1 rounded-xl border border-line bg-white p-1">
-          {([["hi", "हिंदी Hindi"], ["mr", "मराठी Marathi"]] as [Language, string][]).map(([l, t]) => (
+          {LANGUAGE_CODES.map((l) => (
             <button key={l} type="button" onClick={() => set("language", l)} className={`rounded-lg py-1.5 text-sm font-medium ${value.language === l ? "bg-teal-900 text-white" : "text-muted hover:bg-ivory-deep"}`} aria-pressed={value.language === l}>
-              {t}
+              {languageLabel(l)}
             </button>
           ))}
         </div>

@@ -1,10 +1,14 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { and, eq, inArray, isNull, lt, or } from "drizzle-orm";
-import { COMPLETED_UNCONFIRMED, eventTypeFor, playbackEventId, pollDecision, pollTimeoutEventId, shouldLogPlayback, stageEffect, statusEventId, POLL_MIN_INTERVAL_MS } from "../calls/status";
+import { COMPLETED_UNCONFIRMED, eventTypeFor, isTerminalStatus, playbackEventId, pollDecision, pollTimeoutEventId, shouldLogPlayback, stageEffect, statusEventId, POLL_MIN_INTERVAL_MS } from "../calls/status";
+import { fetchBolnaStatus } from "../calls/bolna";
+import { bolnaEndEventId, bolnaStageEffect, type BolnaCallEnd } from "../calls/bolnaPayload";
+import { getCallConfig } from "../calls/config";
 import { fetchCallStatus } from "../calls/twilio";
 import { getDb } from "./client";
 import { markReminderCallNoResponse } from "./reminders";
+import { raiseBolnaAssistance } from "./assistance";
 import { assistanceRequests, callEvents, calls, patients, prescriptions } from "./schema";
 
 /**
@@ -69,14 +73,15 @@ async function logEventOnce(key: string, id: string, type: string, payload?: Rec
 }
 
 /** Records a Twilio call status exactly once (one call_events row per status) and moves calls.stage. Safe to call repeatedly / concurrently. */
-export async function recordTwilioStatus(key: string, status: string, extra: { answeredBy?: string | null } = {}) {
+export async function recordTwilioStatus(key: string, status: string, extra: { answeredBy?: string | null; provider?: "twilio" | "bolna" } = {}) {
   await getDb().update(calls).set({ twilioStatus: status, updatedAt: new Date() }).where(eq(calls.key, key));
   const type = eventTypeFor(status);
   if (type) await logEventOnce(key, statusEventId(key, status), type, extra.answeredBy ? { answeredBy: extra.answeredBy } : undefined);
-  const eff = stageEffect(status);
+  const bolna = extra.provider === "bolna";
+  const eff = bolna ? bolnaStageEffect(status, extra.answeredBy === "machine") : stageEffect(status);
   const moved = eff ? await transition(key, eff.from, eff.to) : false;
   if (moved && eff?.to === "no_response") await markReminderCallNoResponse(key).catch(() => undefined);
-  if (eff && !moved && status === "completed") {
+  if (eff && !moved && !bolna && status === "completed") {
     // Completed without ever confirming: unanswered / not confirmed. Never "done" and never heard.
     if (await transition(key, [...COMPLETED_UNCONFIRMED.from], COMPLETED_UNCONFIRMED.to)) { await logEventOnce(key, `${key}:no_response`, "no_response", { reason: "completed_unconfirmed" }); await markReminderCallNoResponse(key).catch(() => undefined); }
   }
@@ -107,7 +112,37 @@ export async function pollTwilioStatus(key: string) {
   )).returning({ key: calls.key });
   if (claimed.length === 0) return;
   try {
-    const r = await fetchCallStatus(c.callSid);
-    if (r.status !== c.status) await recordTwilioStatus(key, r.status, { answeredBy: r.answeredBy });
+    const r = getCallConfig().provider === "bolna" ? await fetchBolnaStatus(c.callSid) : await fetchCallStatus(c.callSid);
+    if (r.status !== c.status) await recordTwilioStatus(key, r.status, { answeredBy: r.answeredBy, provider: getCallConfig().provider });
   } catch (e) { console.warn(`[calls] status poll error: ${(e as Error).name}`); }
+}
+
+/**
+ * Bolna webhook delivery, keyed by execution_id (= calls.call_sid). Idempotent: status events and the single
+ * `bolna_call_end` event (transcript, extracted answers, recording ref) use deterministic ids, so a redelivery changes nothing.
+ * Late non-terminal deliveries after a terminal status are ignored.
+ */
+export async function recordBolnaWebhook(p: BolnaCallEnd): Promise<"unknown_call" | "recorded" | "duplicate" | "ignored"> {
+  const db = getDb();
+  const [c] = await db.select({ key: calls.key, status: calls.twilioStatus }).from(calls).where(eq(calls.callSid, p.executionId)).limit(1);
+  if (!c) return "unknown_call";
+  const terminal = isTerminalStatus(p.status);
+  if (!terminal && isTerminalStatus(c.status)) return "ignored";
+  if (!terminal && p.status === "queued") return "ignored"; // queued/scheduled/etc. carry nothing we record
+  await recordTwilioStatus(c.key, p.status, { answeredBy: p.voicemail ? "machine" : null, provider: "bolna" });
+  if (!terminal) return "recorded";
+  const wrote = await logEventOnce(c.key, bolnaEndEventId(c.key), "bolna_call_end", {
+    status: p.rawStatus, transcript: p.transcript, summary: p.summary, answers: p.answers, recordingUrl: p.recordingUrl,
+    durationSec: p.durationSec, terminationReason: p.terminationReason, voicemail: p.voicemail,
+  });
+  if (wrote) await raiseBolnaAssistance(c.key, p).catch((e) => console.warn(`[bolna] assistance error: ${(e as Error).name}`));
+  return wrote ? "recorded" : "duplicate";
+}
+
+/** What the Bolna script tool needs to bind a tool request to OUR call record (the dialled number never comes from the agent). */
+export async function getBolnaToolCall(key: string) {
+  const [row] = await getDb().select({
+    key: calls.key, callSid: calls.callSid, to: calls.to, prescriptionId: calls.prescriptionId, stage: calls.stage, createdAt: calls.createdAt, language: patients.language,
+  }).from(calls).innerJoin(prescriptions, eq(prescriptions.id, calls.prescriptionId)).innerJoin(patients, eq(patients.id, prescriptions.patientId)).where(eq(calls.key, key)).limit(1);
+  return row ?? null;
 }

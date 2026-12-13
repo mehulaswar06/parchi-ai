@@ -38,7 +38,7 @@ function findMedicine(text: string, d: DraftState): { med: DraftMedicine | null;
 const fmt = (v: unknown, field: string) => (v === null || v === undefined || v === "" ? "—" : field === "duration_days" ? `${v} days` : String(v));
 
 /** Frequency named in a phrase: explicit slot pattern first, then the standard list. */
-function frequencyIn(text: string): string | null {
+export function frequencyIn(text: string): string | null {
   const slot = SLOT_PATTERN_RE.exec(text);
   if (slot) return slotLabel(slot[0]);
   return FREQUENCIES.find((f) => f.patterns.some((p) => p.test(text)))?.label ?? null;

@@ -75,7 +75,7 @@ function ActivityView() {
                 <ul className="mt-3 space-y-2">
                   {d.assistance.map((r) => (
                     <li key={r.id} className={`rounded-xl border p-3 text-sm ${r.open ? "border-red-200 bg-red-50" : "border-line"}`}>
-                      <div className="flex items-center justify-between gap-2"><Badge tone={r.open ? "red" : "green"}>{r.open ? "Open" : "Resolved"}</Badge><span className="text-xs text-muted">{r.channel} · {fmtDateTime(r.createdAt)}</span></div>
+                      <div className="flex items-center justify-between gap-2"><Badge tone={r.open ? "red" : "green"}>{r.open ? (r.urgent ? "Open · urgent" : "Open") : "Resolved"}</Badge><span className="text-xs text-muted">{r.channel} · {fmtDateTime(r.createdAt)}</span></div>
                       {r.message && <p className="mt-1.5">{r.message}</p>}
                     </li>
                   ))}
@@ -89,6 +89,23 @@ function ActivityView() {
                 <p className="text-sm text-muted">{a.takenPercent === null ? "No doses due yet" : `${a.taken} of ${a.due} due doses reported taken (${a.takenPercent}%)`}</p>
               </div>
               {a.due > 0 && <p className="mt-1 text-xs text-muted">Not taken {a.notTaken} · help {a.helpRequested} · no response {a.noResponse} · pending {a.pending}</p>}
+              {d.adherenceByPrescription.length > 0 && (
+                <ul className="mt-3 grid gap-2 sm:grid-cols-2" aria-label="Adherence per prescription">
+                  {d.adherenceByPrescription.map((x) => (
+                    <li key={x.prescriptionId} className="rounded-xl border border-line p-3 text-sm">
+                      <p className="font-medium text-teal-950">Prescription of {fmtDateTime(x.createdAt)}</p>
+                      <p className="truncate text-xs text-muted">{x.medicines.join(", ")}</p>
+                      <dl className="mt-2 grid grid-cols-4 gap-1 text-center">
+                        <div><dd className="font-display text-xl font-semibold text-emerald-700">{x.counts.taken}</dd><dt className="text-[11px] text-muted">Taken</dt></div>
+                        <div><dd className="font-display text-xl font-semibold text-amber-700">{x.counts.missed}</dd><dt className="text-[11px] text-muted">Missed</dt></div>
+                        <div><dd className="font-display text-xl font-semibold text-slate-600">{x.counts.noResponse}</dd><dt className="text-[11px] text-muted">No response</dt></div>
+                        <div><dd className="font-display text-xl font-semibold text-red-700">{x.counts.help}</dd><dt className="text-[11px] text-muted">Help</dt></div>
+                      </dl>
+                      <p className="mt-1 text-xs text-muted">{x.counts.due === 0 ? "No doses due yet" : `${x.counts.taken} of ${x.counts.due} due doses taken`}{x.counts.pending ? ` · ${x.counts.pending} still pending` : ""}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
               {d.doses.length === 0 ? <p className="mt-2 text-sm text-muted">No doses scheduled.</p> : (
                 <ul className="mt-3 divide-y divide-line">
                   {d.doses.map((x) => (

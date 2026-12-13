@@ -4,7 +4,7 @@
  * processing -> 200. Any storage failure returns 503 so Meta retries (safe: processing is idempotent).
  */
 import type { ParchiRepositories } from "../data/repository";
-import { EnvelopeSchema, extractEvents } from "./envelope";
+import { EnvelopeSchema, extractEvents, type InboundMessage } from "./envelope";
 import { processInboundMessage, processStatus } from "./process";
 import { MAX_WEBHOOK_BODY_BYTES, safeTokenEquals, verifyMetaSignature } from "./security";
 
@@ -27,6 +27,10 @@ export interface PostDeps {
   repos: ParchiRepositories | null;
   now?: () => string;
   timeoutMs?: number;
+  /** Called after an end-of-course follow-up answer said "needs a doctor": raises the doctor-facing request (idempotent; the worker also sweeps). */
+  onFollowUpNeedsDoctor?: (followUpId: string) => Promise<unknown>;
+  /** Patient-initiated requests (send my prescription, language choice). Returns true when it took the message, which then skips reminder-reply processing. */
+  patientRequests?: { handle(m: InboundMessage): Promise<boolean> } | null;
 }
 
 export async function handleNotification(raw: Uint8Array, signature: string | null, deps: PostDeps): Promise<HandlerResult> {
@@ -44,10 +48,16 @@ export async function handleNotification(raw: Uint8Array, signature: string | nu
   const { messages, statuses, ignoredChanges } = extractEvents(parsed.data);
   const now = (deps.now ?? (() => new Date().toISOString()))();
   const ctx = { secret: deps.refSecret, now };
+  let patientRequests = 0;
   const work = (async () => {
     const out = [];
-    for (const m of messages) out.push(await processInboundMessage(deps.repos!, m, ctx));
+    for (const m of messages) {
+      if (deps.patientRequests && (await deps.patientRequests.handle(m))) { patientRequests++; continue; }
+      out.push(await processInboundMessage(deps.repos!, m, ctx));
+    }
     for (const s of statuses) out.push(await processStatus(deps.repos!, s, ctx));
+    for (const o of out) if ("followUpNeedsDoctor" in o && o.followUpNeedsDoctor && deps.onFollowUpNeedsDoctor)
+      await deps.onFollowUpNeedsDoctor(o.followUpNeedsDoctor).catch((e) => console.error(`[parchi:whatsapp] follow-up alert failed: ${(e as Error).name}`)); // the worker sweep retries
     return out;
   })();
   try {
@@ -55,7 +65,7 @@ export async function handleNotification(raw: Uint8Array, signature: string | nu
     const results = await Promise.race([work, timeout]);
     const tally: Record<string, number> = {};
     for (const r of results) tally[r.duplicate ? "duplicate" : r.processingStatus] = (tally[r.duplicate ? "duplicate" : r.processingStatus] ?? 0) + 1;
-    return jsonRes(200, { ok: true, messages: messages.length, statuses: statuses.length, ignoredChanges, results: tally });
+    return jsonRes(200, { ok: true, messages: messages.length, statuses: statuses.length, ignoredChanges, patientRequests, results: tally });
   } catch (e) {
     // Not acknowledged: Meta retries; already-recorded notifications are idempotent no-ops.
     console.error(`[parchi:whatsapp] processing failed: ${(e as Error).message?.slice(0, 120)}`);

@@ -1,8 +1,9 @@
+import { pack, type Language } from "../languages";
 import type { ScriptLine } from "../script";
 
 /** Pure WhatsApp helpers (no server-only, no DB) so scripts/whatsapp-check.ts can test them with tsx. */
 
-export type WaLang = "hi" | "mr";
+export type WaLang = Language;
 
 /** Digits only; a bare 10-digit number is treated as Indian (+91), matching the calls flow. */
 export function normalizePhone(raw: string): string {
@@ -12,14 +13,9 @@ export function normalizePhone(raw: string): string {
 /** Last 10 digits, used to match a stored (possibly un-prefixed) patient phone against a WhatsApp sender. */
 export const phoneTail = (raw: string) => raw.replace(/\D/g, "").slice(-10);
 
-const FOOTER: Record<WaLang, string> = {
-  hi: "जवाब दें: 1 = दवा ले ली, 2 = मदद चाहिए, STOP = संदेश बंद करें।",
-  mr: "उत्तर द्या: 1 = औषध घेतले, 2 = मदत हवी, STOP = संदेश बंद करा.",
-};
-
 /** Message text from the STORED revision script lines only (never diagnosis; the script has none). */
 export function buildMessageText(lines: ScriptLine[], lang: WaLang): string {
-  return `${lines.map((l) => l.text).join("\n")}\n\n${FOOTER[lang]}\n(SAMPLE — not for clinical use)`;
+  return `${lines.map((l) => l.text).join("\n")}\n\n${pack(lang).whatsapp.footer}\n(SAMPLE — not for clinical use)`;
 }
 
 export type ReplyKind = "stop" | "taken" | "help" | "listen" | "unknown";

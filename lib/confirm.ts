@@ -4,7 +4,9 @@ import { DraftSchema, MedicineSchema } from "./schema";
 import { buildPatientScript, scriptToSpeech, type ScriptLine } from "./script";
 import { toSchemaDraft } from "./parser";
 import { DraftMedicineSchema as CanonicalDraftMedicineSchema } from "./data/models";
+import { SymptomEntrySchema, withConfirmedSymptomsOnly } from "./consultation";
 import { blockers, fingerprint, validateDraft } from "./validate";
+import { LANGUAGE_CODES } from "./languages";
 import type { DraftState, Language } from "./types";
 
 /** Pure, DB-free helpers for POST /api/prescriptions/confirm (kept testable with tsx). */
@@ -29,7 +31,7 @@ const DraftMedicineSchema = MedicineSchema.extend({
   // strips them and the server re-validation sees an unconfirmed match / unresolved form and refuses every confirmation.
   ...RoundThreeMedicineFields.shape,
 });
-const DraftStateSchema = DraftSchema.extend({ medicines: z.array(DraftMedicineSchema).max(30) });
+const DraftStateSchema = DraftSchema.extend({ medicines: z.array(DraftMedicineSchema).max(30), symptoms: z.array(SymptomEntrySchema).max(20).optional() });
 
 export const ConfirmBodySchema = z.object({
   prescription: z.object({
@@ -48,7 +50,7 @@ export const ConfirmBodySchema = z.object({
     name: z.string().trim().min(1).max(200),
     age: z.number().int().min(0).max(130).nullable(),
     sex: z.enum(["F", "M", "Other"]),
-    language: z.enum(["hi", "mr"]),
+    language: z.enum(LANGUAGE_CODES),
     phone: z.string().max(40),
     consent: z.boolean(),
   }),
@@ -78,13 +80,13 @@ export function prepareConfirmation(raw: unknown): Prepared & { body?: ConfirmBo
   if (block.length) return { ok: false, error: "Draft has unresolved blockers.", issues: block.slice(0, 10).map((b) => b.message) };
 
   const scripts = {} as RevisionSnapshot["scripts"];
-  for (const lang of ["hi", "mr"] as const) {
+  for (const lang of LANGUAGE_CODES) {
     const lines = buildPatientScript(draft, body.patient, lang, { spoken: true });
     scripts[lang] = { lines, speech: scriptToSpeech(lines) };
   }
   return {
     ok: true, body, draft, fingerprint: fingerprint(draft),
-    snapshot: { draft, patient: { id: body.patient.id, name: body.patient.name, language: body.patient.language }, scripts },
+    snapshot: { draft: withConfirmedSymptomsOnly(draft), patient: { id: body.patient.id, name: body.patient.name, language: body.patient.language }, scripts },
   };
 }
 

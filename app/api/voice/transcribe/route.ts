@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { ConsentInputSchema, wordsToTurns, type ScribeWord } from "@/lib/consultation";
 import { guard } from "@/lib/rateLimit";
 import { STT_LIMITS, STT_MIME_TYPES, elevenLabsKey, getVoiceConfig } from "@/lib/voice/config";
 
@@ -10,7 +11,7 @@ const ELEVENLABS_STT_URL = "https://api.elevenlabs.io/v1/speech-to-text";
 type Fail = { status: number; code: string; message: string };
 const fail = ({ status, code, message }: Fail) => NextResponse.json({ error: message, code }, { status });
 
-interface ElevenLabsResult { text?: string; language_code?: string; language_probability?: number; audio_duration_secs?: number }
+interface ElevenLabsResult { words?: ScribeWord[]; text?: string; language_code?: string; language_probability?: number; audio_duration_secs?: number }
 
 /** Pull a readable reason out of an ElevenLabs error body without ever echoing request data. */
 function describe(body: unknown): string {
@@ -28,13 +29,16 @@ function describe(body: unknown): string {
 const looksLikeModelProblem = (status: number, reason: string) =>
   (status === 400 || status === 404 || status === 422) && /model/i.test(reason);
 
-async function callElevenLabs(audio: Blob, filename: string, model: string) {
+async function callElevenLabs(audio: Blob, filename: string, model: string, diarize: boolean) {
   const form = new FormData();
   form.append("model_id", model);
   form.append("file", audio, filename);
   // No language_code: auto-detect, so mixed Hindi-English is not forced to English.
   form.append("tag_audio_events", "false");
-  form.append("diarize", "false");
+  // Diarization (ElevenLabs Scribe `diarize`): speakers come back as anonymous speaker_id labels on each word.
+  // We deliberately do NOT use detect_speaker_roles (agent/customer): the doctor assigns who is who.
+  form.append("diarize", diarize ? "true" : "false");
+  if (diarize) form.append("timestamps_granularity", "word");
   const res = await fetch(ELEVENLABS_STT_URL, {
     method: "POST",
     headers: { "xi-api-key": elevenLabsKey() },
@@ -78,24 +82,34 @@ export async function POST(req: Request) {
   const mime = (audio.type || "").split(";")[0].trim().toLowerCase();
   if (!STT_MIME_TYPES.includes(mime)) return fail({ status: 415, code: "unsupported_type", message: `Unsupported audio format (${mime || "unknown"}).` });
 
+  // Consultation capture: a diarized request is refused unless THIS recording's consent record is attached.
+  const diarize = form.get("diarize") === "true";
+  if (diarize) {
+    let rawConsent: unknown = null;
+    try { rawConsent = JSON.parse(String(form.get("consent") ?? "null")); } catch { /* falls through to refusal */ }
+    if (!ConsentInputSchema.safeParse(rawConsent).success)
+      return fail({ status: 403, code: "consent_required", message: "Recording consent for this recording is required before the conversation can be transcribed." });
+  }
+
   const duration = Number(form.get("durationSec"));
   if (!Number.isFinite(duration) || duration < STT_LIMITS.minSeconds)
     return fail({ status: 400, code: "too_short", message: "Recording is too short. Hold the mic on while you speak." });
-  if (duration > STT_LIMITS.maxSeconds + 2)
-    return fail({ status: 413, code: "too_long", message: `Recording exceeds ${STT_LIMITS.maxSeconds / 60} minutes.` });
+  const maxSeconds = diarize ? STT_LIMITS.consultationMaxSeconds : STT_LIMITS.maxSeconds;
+  if (duration > maxSeconds + 2)
+    return fail({ status: 413, code: "too_long", message: `Recording exceeds ${maxSeconds / 60} minutes.` });
 
   const ext = mime.includes("mp4") || mime.includes("m4a") || mime.includes("aac") ? "m4a" : mime.includes("ogg") ? "ogg" : mime.includes("wav") ? "wav" : mime.includes("mpeg") ? "mp3" : "webm";
-  const filename = `dictation.${ext}`;
+  const filename = `${diarize ? "consultation" : "dictation"}.${ext}`;
 
   try {
     let model = cfg.model;
     let fallbackUsed = false;
-    let { res, body } = await callElevenLabs(audio, filename, model);
+    let { res, body } = await callElevenLabs(audio, filename, model, diarize);
 
     if (!res.ok && model !== cfg.fallbackModel && looksLikeModelProblem(res.status, describe(body))) {
       model = cfg.fallbackModel;
       fallbackUsed = true;
-      ({ res, body } = await callElevenLabs(audio, filename, model));
+      ({ res, body } = await callElevenLabs(audio, filename, model, diarize));
     }
 
     if (!res.ok) {
@@ -113,6 +127,8 @@ export async function POST(req: Request) {
         languageCode: data.language_code ?? null,
         languageProbability: data.language_probability ?? null,
         audioDurationSecs: data.audio_duration_secs ?? null,
+        // Present only for diarized requests. Anonymous speaker labels; roles are assigned by the doctor in the UI.
+        ...(diarize ? { diarized: true, turns: wordsToTurns(Array.isArray(data.words) ? data.words : []) } : {}),
         model,
         fallbackUsed,
         provider: "elevenlabs",

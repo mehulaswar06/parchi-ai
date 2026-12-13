@@ -1,10 +1,12 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { LANGUAGES } from "../languages";
 
 /**
  * Pure helpers for the inbound "Parchi Suno" phone flow (no DB, no server-only: unit-checkable).
  * Nothing here ever receives or returns health data except the <Play> URL of already-approved audio.
  * Per-call state lives in the (Twilio-signed) webhook URL: lang, tries, and a signed grant after a correct code.
  */
+/** The inbound phone menu (digits 1/2, fixed phrases below) only has Hindi and Marathi wording. Prescription languages are in lib/languages. */
 export type Lang = "hi" | "mr";
 export const MAX_TRIES = 3;
 export const CODE_FAIL_LIMIT = 5; // failures per code hash per hour -> locked
@@ -53,8 +55,7 @@ export function verifyGrant(token: string | null | undefined, secret: string, si
 // ---- TwiML ----
 export const esc = (s: string) => s.replace(/[<>&"']/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;", "'": "&apos;" })[c]!);
 const wrap = (inner: string) => `<?xml version="1.0" encoding="UTF-8"?>\n<Response>${inner}</Response>`;
-const LOCALE: Record<Lang, string> = { hi: "hi-IN", mr: "mr-IN" };
-const say = (t: string, l: Lang = "hi") => `<Say language="${LOCALE[l]}">${esc(t)}</Say>`;
+const say = (t: string, l: Lang = "hi") => `<Say language="${LANGUAGES[l].locale}">${esc(t)}</Say>`;
 
 /** Fixed phrases only. None may contain a diagnosis, medicine, dose or patient detail. */
 export const T = {

@@ -130,7 +130,7 @@ cp .env.example .env.local      # for npm run dev / npm start
 |---|---|---|
 | `PARCHI_ENABLE_AI`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_FALLBACK_MODELS` | Gemini extraction & corrections | off · `gemini-3.5-flash-lite` · `gemini-3.1-flash-lite` |
 | `PARCHI_ENABLE_ELEVENLABS`, `ELEVENLABS_API_KEY`, `ELEVENLABS_STT_MODEL` | ElevenLabs speech-to-text | off · `scribe_v2_medical` |
-| `PARCHI_ENABLE_TTS`, `ELEVENLABS_TTS_MODEL`, `ELEVENLABS_TTS_VOICE_ID[_HI\|_MR]` | ElevenLabs patient audio | off · `eleven_v3` |
+| `PARCHI_ENABLE_TTS`, `ELEVENLABS_TTS_MODEL`, `ELEVENLABS_TTS_VOICE_ID[_HI\|_MR\|_KN\|_EN]` | ElevenLabs patient audio | off · `eleven_v3` |
 | `PARCHI_LIMIT_*` | Public-demo rate limits | see `.env.example` |
 
 Each feature turns on only when its flag is `true` **and** its key is present. Check status at `/api/health/ai` and `/api/health/voice`.
@@ -238,10 +238,10 @@ npm run build
 npx tsx scripts/gemini-live.ts http://localhost:3000
 npx tsx scripts/correction-live.ts http://localhost:3000
 npx tsx scripts/tts-live.ts http://localhost:3000 /tmp
-# persistence against real Firestore (gcloud ADC; throwaway test-*/demo-*-check namespaces, deleted afterwards):
-PARCHI_TEST_FIRESTORE=1 PARCHI_FIRESTORE_PROJECT_ID=<project> npm run test:data
+# persistence against real Postgres (POSTGRES_DB_URL; throwaway test-*/demo-*-check namespaces, deleted afterwards):
+PARCHI_TEST_POSTGRES=1 npm run test:data
 npm run build && scripts/data-http-check.sh local
-npm run build && PARCHI_FIRESTORE_PROJECT_ID=<project> scripts/data-http-check.sh firestore
+npm run build && scripts/data-http-check.sh postgres
 ```
 
 CI (`.github/workflows/ci.yml`) runs the tests, type check and build, then `docker compose up --build -d` on a Linux runner with no `.env`, and verifies the app and keyless health endpoints — no repository secrets required.

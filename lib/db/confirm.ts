@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull } from "drizzle-orm";
 import { ACCESS_CODE_TTL_MS, generateAccessCode, hashAccessCode, type ConfirmBody, type RevisionSnapshot } from "../confirm";
 import { DEMO_DOCTOR } from "../types";
 import { getDb } from "./client";
@@ -46,8 +46,8 @@ export async function confirmPrescription(body: ConfirmBody, p: { fingerprint: s
         db.insert(revisions).values({ id: revisionId, prescriptionId: rx.id, version, snapshot: p.snapshot, fingerprint: p.fingerprint, doctorName: DEMO_DOCTOR.name, doctorLabel: DEMO_DOCTOR.label, confirmedAt: now }),
       ];
       if (prior.length) ops.push(db.update(accessCodes).set({ revokedAt: now }).where(and(inArray(accessCodes.revisionId, prior.map((r) => r.id)), isNull(accessCodes.revokedAt))));
-      // Doses: older pending doses are marked superseded (status only; revisions untouched), then this revision's are inserted.
-      ops.push(db.update(doseEvents).set({ status: "superseded", recordedAt: now }).where(and(eq(doseEvents.prescriptionId, rx.id), eq(doseEvents.status, "pending"))));
+      // Doses: older FUTURE pending doses are marked superseded (past ones stay as history) (status only; revisions untouched), then this revision's are inserted.
+      ops.push(db.update(doseEvents).set({ status: "superseded", recordedAt: now }).where(and(eq(doseEvents.prescriptionId, rx.id), eq(doseEvents.status, "pending"), gt(doseEvents.scheduledAt, now))));
       if (gen.doses.length) ops.push(db.insert(doseEvents).values(gen.doses.map((d, i) => ({ id: `${revisionId}:${d.medicineId}:${i}`, prescriptionId: rx.id, medicineId: d.medicineId, scheduledAt: d.scheduledAt, status: "pending", recordedAt: now }))));
       ops.push(db.insert(accessCodes).values({ code: hashAccessCode(code, p.secret), revisionId, expiresAt }));
       await db.batch(ops as [(typeof ops)[number], ...(typeof ops)[number][]]);

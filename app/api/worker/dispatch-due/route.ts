@@ -1,5 +1,10 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
+import { createBolnaReminderSender } from "@/lib/calls/bolnaReminderSender";
+import { createBolnaFollowUpSender } from "@/lib/calls/bolnaFollowUpSender";
+import { sweepFollowUpAssistance } from "@/lib/db/followUps";
+import { createWhatsAppFollowUpSender } from "@/lib/whatsapp/followUpSender";
+import { createWhatsAppReminderSender } from "@/lib/whatsapp/reminder";
 import { getDataConfig, getRepositories, json } from "@/lib/data/server";
 
 export const runtime = "nodejs";
@@ -10,7 +15,9 @@ const Body = z.object({ channel: z.enum(["unassigned", "whatsapp", "voice", "sms
 /**
  * Provider-neutral due-event processor, for a future authenticated scheduled job (e.g. Cloud Scheduler -> this URL).
  * Auth: `Authorization: Bearer <PARCHI_WORKER_TOKEN>` (server secret, >= 32 chars). Not reachable with a browser session.
- * It prepares reminder payloads and records dispatch attempts; it sends nothing and never marks a dose taken.
+ * It prepares reminder payloads (one attempt per due dose event) and, for channel "whatsapp" (Meta) or "voice" (Bolna call), sends each prepared
+ * attempt once (claim-before-send, so a retried/concurrent run cannot duplicate a send) and records the provider
+ * result; delivery/read status arrives later via the WhatsApp webhook. It never marks a dose taken.
  */
 export async function POST(req: Request) {
   const token = process.env.PARCHI_WORKER_TOKEN ?? "";
@@ -27,7 +34,15 @@ export async function POST(req: Request) {
   if (!b.success) return json({ error: "Invalid request body.", code: "bad_request" }, 400);
   try {
     const r = await getRepositories().dispatch.processDue({ channel: b.data.channel });
-    return json({ now: r.now, checked: r.checked, prepared: r.prepared.length, payloads: r.prepared, skipped: r.skipped, completedSchedules: r.completedSchedules });
+    const sent = b.data.channel === "whatsapp" ? await getRepositories().dispatch.sendPrepared(createWhatsAppReminderSender())
+      : b.data.channel === "voice" ? await getRepositories().dispatch.sendPrepared(createBolnaReminderSender()) : null;
+    // End-of-course follow-up (parchi-ai-aad): prepare once per ended course, send the same channel, and heal missing doctor alerts.
+    const repos = getRepositories();
+    const fu = await repos.followUps.prepareDue();
+    const followUpSent = b.data.channel === "whatsapp" ? await repos.followUps.sendPrepared(createWhatsAppFollowUpSender())
+      : b.data.channel === "voice" ? await repos.followUps.sendPrepared(createBolnaFollowUpSender()) : null;
+    const followUpAlerts = await sweepFollowUpAssistance(repos).catch(() => -1);
+    return json({ now: r.now, checked: r.checked, prepared: r.prepared.length, payloads: r.prepared, skipped: r.skipped, completedSchedules: r.completedSchedules, sent, followUps: { ...fu, sent: followUpSent, alertsRaised: followUpAlerts } });
   } catch (e) {
     console.error(`[parchi:worker] dispatch-due failed: ${(e as Error).message?.slice(0, 160)}`);
     return json({ error: "Storage unavailable.", code: "storage_unavailable" }, 503);

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { lookupExact } from "../catalog";
-import { slotLabel } from "../medicines/quantity";
+import { parseDose, slotLabel } from "../medicines/quantity";
 import { COUNTABLE_FORMS, DOSAGE_FORMS, formFromDose } from "../medicines/form";
 import type { DraftMedicine } from "../types";
 import type { CorrectionResult } from "../correction";
@@ -20,6 +20,35 @@ export const AiCorrectionSchema = z.object({
   clarification_question: z.string().nullable(),
 });
 export type AiCorrection = z.infer<typeof AiCorrectionSchema>;
+
+/**
+ * parchi-ai-cqg: what Gemini returns for an utterance is an ARRAY of edit operations (one per distinct edit heard).
+ * Every one is only a PROPOSAL: lib/edit/aiOperations.ts re-validates each against the current draft before anything is previewed.
+ */
+export const AiProposedMedicineSchema = z.object({
+  name: z.string().nullable().default(null),
+  strength: z.string().nullable().default(null),
+  dose: z.string().nullable().default(null),
+  dosage_form: z.string().nullable().default(null),
+  frequency: z.string().nullable().default(null),
+  timing: z.string().nullable().default(null),
+  duration_days: z.number().int().nullable().default(null),
+});
+export const AiEditOperationSchema = z.object({
+  operation: z.enum(["ADD_MEDICINE", "UPDATE_MEDICINE", "REMOVE_MEDICINE", "CLARIFY_FIELD"]),
+  /** Existing draft line id (UPDATE / REMOVE / CLARIFY). Null for ADD_MEDICINE and for follow_up_days. */
+  medicine_id: z.string().max(64).nullable(),
+  /** ADD_MEDICINE only. */
+  medicine: AiProposedMedicineSchema.nullable().default(null),
+  /** UPDATE_MEDICINE only: every field the doctor changed for that ONE medicine in this part of the utterance. */
+  changes: z.array(z.object({ field: z.enum(CORRECTION_FIELDS), new_value: z.string(), stated_previous_value: z.string().nullable().default(null) })).max(6).default([]),
+  /** Exact span of the utterance this operation comes from (same script and spelling). */
+  evidence: z.string().max(500),
+  clarification_question: z.string().max(300).nullable().default(null),
+});
+export type AiEditOperation = z.output<typeof AiEditOperationSchema>;
+export const MAX_AI_OPERATIONS = 8;
+export const AiEditOperationsSchema = z.array(AiEditOperationSchema).max(MAX_AI_OPERATIONS);
 
 /** The only draft data sent to Gemini: medicine lines + follow-up. No patient details. */
 export const correctionContext = (d: DraftState) => ({
@@ -98,6 +127,13 @@ export function resolveAiCorrection(raw: unknown, d: DraftState, transcript: str
       const f = DOSAGE_FORMS.find((x) => x === c.new_value?.trim().toLowerCase());
       if (!f) return { ...base, ok: false, clarify: true, error: `Which form for ${medName}: tablet, syrup or another form?` };
       value = f;
+      break;
+    }
+    case "dose": {
+      const v = c.new_value?.trim() ?? "";
+      const pd = parseDose(v);
+      if (!pd?.qty || !pd.unit) return { ...base, ok: false, clarify: true, error: `The units per dose for ${medName} was not clear (e.g. "1 tablet", "½ tablet", "5 ml").` };
+      value = v;
       break;
     }
     default: {

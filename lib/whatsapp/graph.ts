@@ -1,9 +1,11 @@
 import "server-only";
 import { WA_LIMITS, getWhatsAppConfig } from "./config";
+import type { Language } from "../languages";
 
 /** Thin wrapper over the Meta WhatsApp Cloud API (Graph). Errors carry Meta's code/message but never the token. */
 export class WhatsAppError extends Error {
-  constructor(message: string, public status: number, public code: string) { super(message); }
+  /** `rejected` = Graph answered with a 4xx error, i.e. the message was refused rather than possibly delivered. */
+  constructor(message: string, public status: number, public code: string, public rejected = false) { super(message); }
 }
 
 async function graph(path: string, init: RequestInit): Promise<Record<string, unknown>> {
@@ -21,7 +23,7 @@ async function graph(path: string, init: RequestInit): Promise<Record<string, un
       : code === 132001 ? "The message template does not exist or is not approved for this language."
       : code === 131047 ? "The 24-hour reply window is closed; the patient must message first."
       : `WhatsApp request failed (HTTP ${res.status}${code ? `, code ${code}` : ""}).`;
-    throw new WhatsAppError(msg, res.status === 401 ? 502 : res.status === 429 ? 429 : 502, String(code ?? res.status));
+    throw new WhatsAppError(msg, res.status === 401 ? 502 : res.status === 429 ? 429 : 502, String(code ?? res.status), res.status >= 400 && res.status < 500);
   }
   return body;
 }
@@ -48,7 +50,7 @@ async function sendMessage(payload: Record<string, unknown>): Promise<string> {
 }
 
 /** Utility template (body-only, no document header): 3 body params, one quick-reply button ("listen"). */
-export function sendPrescriptionTemplate(o: { to: string; lang: "hi" | "mr"; patient: string; doctor: string; date: string; buttonPayload: string }) {
+export function sendPrescriptionTemplate(o: { to: string; lang: Language; patient: string; doctor: string; date: string; buttonPayload: string }) {
   return sendMessage({
     to: o.to,
     type: "template",
@@ -65,3 +67,25 @@ export function sendPrescriptionTemplate(o: { to: string; lang: "hi" | "mr"; pat
 
 /** Free-form audio: only deliverable inside the 24-hour window opened by the patient's button tap or message. */
 export const sendAudio = (to: string, mediaId: string) => sendMessage({ to, type: "audio", audio: { id: mediaId } });
+
+/** Generic template send: N body params and one quick-reply payload per button. Returns the provider message id. */
+export function sendTemplateMessage(o: { to: string; name: string; lang: string; body: string[]; buttonPayloads: string[] }) {
+  return sendMessage({
+    to: o.to,
+    type: "template",
+    template: {
+      name: o.name,
+      language: { code: o.lang },
+      components: [
+        { type: "body", parameters: o.body.map((text) => ({ type: "text", text })) },
+        ...o.buttonPayloads.map((payload, i) => ({ type: "button", sub_type: "quick_reply", index: String(i), parameters: [{ type: "payload", payload }] })),
+      ],
+    },
+  });
+}
+
+/** Free-form text (inside the 24-hour window the patient's own message opened). */
+export const sendText = (to: string, body: string) => sendMessage({ to, type: "text", text: { body, preview_url: false } });
+
+/** Pre-built `interactive` message (reply buttons or list) from lib/whatsapp/interactive.ts. */
+export const sendInteractive = (payload: Record<string, unknown>) => sendMessage(payload);

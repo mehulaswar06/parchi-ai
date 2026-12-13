@@ -88,11 +88,17 @@ export async function recordDoseTaken(patientId: string, now = new Date()) {
     .where(and(eq(doseEvents.prescriptionId, rx.id), eq(doseEvents.status, "pending"), lte(doseEvents.scheduledAt, now), gte(doseEvents.scheduledAt, new Date(now.getTime() - 12 * 3600_000))))
     .orderBy(desc(doseEvents.scheduledAt)).limit(1);
   if (!dose) return 0;
-  await db.update(doseEvents).set({ status: "taken", recordedAt: now }).where(and(eq(doseEvents.id, dose.id), eq(doseEvents.status, "pending")));
+  await db.update(doseEvents).set({ status: "reported_taken", recordedAt: now }).where(and(eq(doseEvents.id, dose.id), eq(doseEvents.status, "pending")));
   return 1;
 }
 
 /** STOP: withdraws consent (calls and WhatsApp sends both refuse a patient without it). */
 export async function recordOptOut(patientId: string) {
   await getDb().update(patients).set({ consent: false }).where(eq(patients.id, patientId));
+}
+
+/** Idempotency for patient-initiated requests: any access_events row for this session id means Meta is retrying a message we already took. */
+export async function waSessionSeen(sessionId: string): Promise<boolean> {
+  const [r] = await getDb().select({ id: accessEvents.id }).from(accessEvents).where(eq(accessEvents.callSid, sessionId)).limit(1);
+  return !!r;
 }

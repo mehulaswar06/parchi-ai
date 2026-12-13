@@ -1,5 +1,8 @@
+import { after } from "next/server";
+import { getPatientRequestHandler } from "@/lib/whatsapp/patientRequestServer";
 import { handleNotification, handleVerify, type HandlerResult } from "@/lib/whatsapp/handler";
 import { getWebhookConfig, getWebhookRepositories } from "@/lib/whatsapp/webhookConfig";
+import { raiseFollowUpAssistance } from "@/lib/db/followUps";
 import { MAX_WEBHOOK_BODY_BYTES } from "@/lib/whatsapp/security";
 
 export const runtime = "nodejs";
@@ -22,7 +25,7 @@ export async function POST(req: Request) {
   if (declared > MAX_WEBHOOK_BODY_BYTES) return send({ status: 413, body: JSON.stringify({ error: "Payload too large." }), contentType: "application/json" });
   const raw = new Uint8Array(await req.arrayBuffer()); // exact bytes Meta signed
   const c = getWebhookConfig();
-  const r = await handleNotification(raw, req.headers.get("x-hub-signature-256"), { appSecret: c.appSecret, refSecret: c.refSecret, repos: getWebhookRepositories() });
+  const r = await handleNotification(raw, req.headers.get("x-hub-signature-256"), { appSecret: c.appSecret, refSecret: c.refSecret, repos: getWebhookRepositories(), patientRequests: getPatientRequestHandler((fn) => after(fn)), onFollowUpNeedsDoctor: (id) => raiseFollowUpAssistance(getWebhookRepositories()!, id) });
   if (r.status >= 400) console.warn(`[parchi:whatsapp] POST -> ${r.status}`);
   return send(r);
 }

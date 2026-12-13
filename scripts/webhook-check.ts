@@ -85,7 +85,15 @@ async function contract(label: string, mk: () => StorageBackend) {
   r = await post(env([textMsg("wamid.SYN.IN0", WA_A, "Dawai le li")]));
   assert.equal(JSON.parse(r.body).results.unmatched, 1, "no reminder context yet → unmatched, not guessed");
   clock = new Date(Date.parse(ev1.scheduledAt) + 5 * 60_000).toISOString();
-  const disp = await repos.dispatch.processDue(); assert.equal(disp.prepared.length, 1);
+  const disp = await repos.dispatch.processDue({ channel: "whatsapp" }); assert.equal(disp.prepared.length, 1);
+  // send through a fake sender, then provider callbacks (webhook) update the attempt's delivery status — not adherence
+  await repos.dispatch.sendPrepared({ channel: "whatsapp", send: async () => ({ providerMessageId: "wamid.SYN.REM1" }) });
+  await post(env([], [{ id: "wamid.SYN.REM1", status: "delivered", timestamp: "1797300060", recipient_id: WA_A }]));
+  await post(env([], [{ id: "wamid.SYN.REM1", status: "sent", timestamp: "1797300055", recipient_id: WA_A }])); // out of order
+  const remAtt = (await repos.dispatch.attempts()).find((a) => a.providerMessageId === "wamid.SYN.REM1")!;
+  assert.ok(remAtt.status === "delivered" && remAtt.deliveredAt, "webhook status recorded on the reminder attempt");
+  assert.equal(await responses(), 0, "delivery status is not a patient response");
+  ok(`[${label}] sent reminder: webhook delivered/sent (out of order) → attempt delivered; no adherence change`);
   r = await post(env([textMsg("wamid.SYN.IN1", WA_A, "Dawai le li")]));
   assert.equal(JSON.parse(r.body).results.response_recorded, 1);
   let resp = await repos.responses.listForPatient(pidA);

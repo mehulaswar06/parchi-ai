@@ -3,6 +3,7 @@ import { proposeSchedule, supersedeSchedule, type MedicationSchedule } from "../
 import { buildRevision } from "./models";
 import type { DraftState, Prescription } from "../types";
 import { DEMO_DOCTOR } from "../types";
+import type { Language } from "../languages";
 import { blockers, fingerprint, validateDraft, type Issue } from "../validate";
 
 /**
@@ -147,7 +148,7 @@ export function planDraftPatch(
 export function planAudioRef(
   rx: Prescription | null,
   revisions: PrescriptionRevision[],
-  input: { revision: number; fingerprint: string; language: "hi" | "mr"; model: string; voiceId: string; chars: number },
+  input: { revision: number; fingerprint: string; language: Language; model: string; voiceId: string; chars: number },
   now: string,
 ): { ok: true; revision: PrescriptionRevision } | Rejection {
   if (!rx) return notFound();

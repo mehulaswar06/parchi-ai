@@ -5,6 +5,7 @@ import type { ChannelEvent, DoseEvent, FollowUpAlert, PatientResponse, Prescript
 import type { StorageBackend, Tx } from "../repository";
 import type { MedicationSchedule } from "../../schedule/engine";
 import type { DispatchAttempt } from "../../schedule/dispatch";
+import type { CourseFollowUp } from "../../schedule/followUp";
 import { dbUrl } from "../../db/client";
 
 /**
@@ -65,7 +66,7 @@ function ensureSchema(p: Pool): Promise<void> {
   return schemaReady;
 }
 
-type Col = "patients" | "prescriptions" | "prescriptionRevisions" | "doseEvents" | "patientResponses" | "followUpAlerts" | "medicationSchedules" | "dispatchAttempts" | "channelEvents";
+type Col = "patients" | "prescriptions" | "prescriptionRevisions" | "doseEvents" | "patientResponses" | "followUpAlerts" | "medicationSchedules" | "dispatchAttempts" | "channelEvents" | "courseFollowUps";
 interface Q { query<R = unknown>(text: string, values?: unknown[]): Promise<{ rows: R[] }> }
 
 const str = (v: unknown) => (typeof v === "string" ? v : null);
@@ -120,6 +121,8 @@ export class PostgresBackend implements StorageBackend {
         putSchedule: (x) => w("medicationSchedules", x.id, x),
         putDispatchAttempt: (a) => w("dispatchAttempts", a.id, a),
         getChannelEvent: (id) => this.one<ChannelEvent>(client, "channelEvents", id),
+        getCourseFollowUp: (id) => this.one<CourseFollowUp>(client, "courseFollowUps", id),
+        putCourseFollowUp: (f) => w("courseFollowUps", f.id, f),
         putChannelEvent: (e) => w("channelEvents", e.id, e),
         putPatient: (p) => w("patients", p.id, p),
         putPrescription: (rx) => w("prescriptions", rx.id, rx),
@@ -155,6 +158,7 @@ export class PostgresBackend implements StorageBackend {
   /** ISO-8601 UTC strings compare lexicographically, matching the in-memory backend. */
   listEventsBetween(from: string, to: string) { return this.list<DoseEvent>("doseEvents", "AND scheduled_at >= $3 AND scheduled_at <= $4", [from, to]); }
   listDispatchAttempts() { return this.list<DispatchAttempt>("dispatchAttempts"); }
+  listCourseFollowUps() { return this.list<CourseFollowUp>("courseFollowUps"); }
   listChannelEvents() { return this.list<ChannelEvent>("channelEvents"); }
 
   async isSeeded() {

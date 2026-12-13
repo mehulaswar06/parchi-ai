@@ -1,5 +1,8 @@
-/** Live Gemini correction check against a running Parchi server (synthetic data). npx tsx scripts/correction-live.ts [baseUrl] */
-import { correctionContext, resolveAiCorrection } from "../lib/ai/correctionAi";
+/** Live Gemini edit-operations check against a running Parchi server (synthetic data). npx tsx scripts/correction-live.ts [baseUrl]
+ *  Needs the server to have GEMINI_API_KEY configured; this script itself never reads or prints any key. */
+import { correctionContext } from "../lib/ai/correctionAi";
+import { resolveAiOperations } from "../lib/edit/aiOperations";
+import { applyEditOperations } from "../lib/edit/operations";
 import { parseTranscript } from "../lib/parser";
 import { SAMPLE_TRANSCRIPT } from "../lib/types";
 
@@ -9,6 +12,8 @@ draft.medicines.forEach((m) => (m.dose = "1 tablet"));
 const CASES: [string, string][] = [
   ["Frequency, Devanagari", "दिन में paracetamol 650 एक ही बार"],
   ["Duration, Hinglish", "Azithromycin teen din nahi, paanch din"],
+  ["Multi-operation", "Paracetamol teen baar kar do aur Amoxicillin 500 mg add karo"],
+  ["Multi-field, one medicine", "Azithromycin ek goli, din mein do baar, saat din"],
   ["Ambiguous medicine", "dawai paanch din aur chalani hai"],
   ["Medicine not in draft", "Amoxicillin saat din"],
   ["Food timing, Devanagari", "अज़िथ्रोमाइसिन खाने के बाद लेनी है"],
@@ -21,22 +26,12 @@ async function main() {
     const j = await res.json();
     console.log(`\n=== ${label}: "${said}"  HTTP ${res.status}  ${Date.now() - t0} ms  ${j.model ?? ""}`);
     if (!res.ok) { console.log("  ERROR", j.code, j.error); continue; }
-    console.log("  gemini:", JSON.stringify(j.correction));
-    const r = resolveAiCorrection(j.correction, draft, said, j.model);
-    if (r.ok) {
-      const name = r.medId ? draft.medicines.find((m) => m.id === r.medId)?.name : "(follow-up)";
-      console.log(`  PREVIEW: ${name} · ${r.fieldLabel}: ${r.before} -> ${r.after}`);
-      // Unrelated-field check: apply to a copy and diff every field.
-      const before = JSON.stringify(draft);
-      const copy = structuredClone(draft);
-      if (r.field === "follow_up_days") copy.follow_up_days = r.value as number;
-      else (copy.medicines.find((m) => m.id === r.medId) as unknown as Record<string, unknown>)[r.field] = r.value;
-      const diffs: string[] = [];
-      copy.medicines.forEach((m, i) => (["name", "strength", "dose", "frequency", "timing", "duration_days"] as const).forEach((f) => { if (m[f] !== draft.medicines[i][f]) diffs.push(`${m.name}.${f}`); }));
-      if (copy.follow_up_days !== draft.follow_up_days) diffs.push("follow_up_days");
-      if (copy.diagnosis !== draft.diagnosis || JSON.stringify(copy.advice) !== JSON.stringify(draft.advice)) diffs.push("diagnosis/advice");
-      console.log(`  fields changed: ${diffs.join(", ")} ${diffs.length === 1 ? "(exactly one ✓)" : "(UNEXPECTED)"}; original untouched: ${JSON.stringify(draft) === before}`);
-    } else console.log(`  ${r.clarify ? "CLARIFY" : "REJECTED"}: ${r.error}`);
+    console.log("  gemini:", JSON.stringify(j.operations));
+    for (const e of resolveAiOperations(j.operations, draft, said, j.model)) {
+      if (e.status !== "ready" || !e.operation) { console.log(`  REJECTED/CLARIFY (${e.kind}): ${e.error}`); continue; }
+      const r = applyEditOperations(draft, [e.operation], { preview: true });
+      console.log(`  PREVIEW ${e.operation.operation}: ${r.previews[0].medName} ${r.previews[0].diffs.map((d) => `${d.label}: ${d.before} -> ${d.after}`).join("; ")} [evidence: "${e.evidence}"]`);
+    }
   }
 }
 main();

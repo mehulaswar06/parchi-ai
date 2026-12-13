@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { ConsentInput } from "../consultation";
+import type { DiarizedTurn } from "../types";
 import { useSpeech } from "../useSpeech";
 
 export type VoiceProvider = "elevenlabs" | "browser";
@@ -27,7 +29,10 @@ const MIC_ERRORS: Record<string, string> = {
   OverconstrainedError: "The microphone could not be opened with the requested settings.",
 };
 
-export interface TranscriptionMeta { languageCode: string | null; model: string; fallbackUsed: boolean }
+export interface TranscriptionMeta { languageCode: string | null; model: string; fallbackUsed: boolean; durationSec?: number; turns?: DiarizedTurn[] }
+
+/** Consultation capture: diarized transcription. The consent record for THIS recording is sent with the audio and checked by the server. */
+export interface RecordOptions { diarize?: { consent: ConsentInput }; maxSeconds?: number }
 
 /** Records real microphone audio in memory, uploads it once for transcription, then discards it. */
 export function useRecorder(maxSeconds = 180) {
@@ -38,6 +43,7 @@ export function useRecorder(maxSeconds = 180) {
   const [seconds, setSeconds] = useState(0);
   const res = useRef<{ stream: MediaStream; ctx: AudioContext; raf: number; timer: ReturnType<typeof setInterval>; rec: MediaRecorder; started: number } | null>(null);
   const onDone = useRef<((text: string, meta: TranscriptionMeta) => void) | null>(null);
+  const opts = useRef<RecordOptions | undefined>(undefined);
 
   const release = useCallback(() => {
     const r = res.current;
@@ -57,11 +63,13 @@ export function useRecorder(maxSeconds = 180) {
       const form = new FormData();
       form.append("audio", blob, "dictation");
       form.append("durationSec", durationSec.toFixed(2));
+      const diarize = opts.current?.diarize;
+      if (diarize) { form.append("diarize", "true"); form.append("consent", JSON.stringify(diarize.consent)); }
       const r = await fetch("/api/voice/transcribe", { method: "POST", body: form });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error ?? `Transcription failed (HTTP ${r.status}).`);
       if (!j.text) throw new Error("No speech was recognised in the recording. Try again, or type the dictation.");
-      onDone.current?.(j.text, { languageCode: j.languageCode ?? null, model: j.model, fallbackUsed: !!j.fallbackUsed });
+      onDone.current?.(j.text, { languageCode: j.languageCode ?? null, model: j.model, fallbackUsed: !!j.fallbackUsed, durationSec, ...(Array.isArray(j.turns) ? { turns: j.turns } : {}) });
     } catch (e) {
       setError((e as Error).message || "Transcription failed. Type the dictation instead.");
     } finally {
@@ -75,10 +83,12 @@ export function useRecorder(maxSeconds = 180) {
     else release();
   }, [release]);
 
-  const start = useCallback(async (cb: (text: string, meta: TranscriptionMeta) => void) => {
+  const start = useCallback(async (cb: (text: string, meta: TranscriptionMeta) => void, options?: RecordOptions) => {
     if (res.current || transcribing) return;
     setError(null);
     onDone.current = cb;
+    opts.current = options;
+    const cap = options?.maxSeconds ?? maxSeconds;
     if (typeof MediaRecorder === "undefined" || !navigator.mediaDevices?.getUserMedia) {
       setError("This browser cannot record audio. Type the dictation, or load the sample.");
       return;
@@ -129,7 +139,7 @@ export function useRecorder(maxSeconds = 180) {
     const timer = setInterval(() => {
       const s = (Date.now() - started) / 1000;
       setSeconds(s);
-      if (s >= maxSeconds) rec.state !== "inactive" && rec.stop(); // hard cap
+      if (s >= cap) rec.state !== "inactive" && rec.stop(); // hard cap
     }, 250);
     res.current = { stream, ctx, raf: requestAnimationFrame(tick), timer, rec, started };
     setSeconds(0);

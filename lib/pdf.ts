@@ -3,6 +3,7 @@
 import type { Patient, Prescription } from "./types";
 import { calculateQuantity } from "./medicines/quantity";
 import { DEMO_DOCTOR } from "./types";
+import { languageName } from "./languages";
 
 /** jsPDF core fonts are WinAnsi only — keep PDF text ASCII-safe. */
 const safe = (s: string | null | undefined) =>
@@ -50,7 +51,7 @@ export async function buildPrescriptionPdf(rx: Prescription, patient: Patient): 
   doc.text("Patient", M, y);
   doc.setFont("helvetica", "normal");
   const sex = patient.sex === "F" ? "Female" : patient.sex === "M" ? "Male" : "Other";
-  doc.text(`${safe(patient.name)}  |  ${patient.age ?? "-"} y  |  ${sex}  |  Pref. language: ${patient.language === "hi" ? "Hindi" : "Marathi"}`, M + 16, y);
+  doc.text(`${safe(patient.name)}  |  ${patient.age ?? "-"} y  |  ${sex}  |  Pref. language: ${languageName(patient.language)}`, M + 16, y);
   y += 5;
   doc.setFont("helvetica", "bold");
   doc.text("Date", M, y);

@@ -6,6 +6,7 @@ import { latestAudioVersion } from "@/lib/db/audio";
 import { isDbConfigured } from "@/lib/db/client";
 import { getSendContext, recordWaEvent } from "@/lib/db/whatsapp";
 import { guard } from "@/lib/rateLimit";
+import { pack } from "@/lib/languages";
 import { DEMO_DOCTOR } from "@/lib/types";
 import { getWhatsAppConfig } from "@/lib/whatsapp/config";
 import { buildMessageText, normalizePhone } from "@/lib/whatsapp/format";
@@ -68,7 +69,7 @@ export async function POST(req: Request) {
       const av = secret ? await latestAudioVersion(rev.id, lang) : null;
       if (secret && av !== null) {
         const mediaUrl = `${base}/api/audio/${signAudioToken({ rev: rev.id, lang, av }, secret)}`;
-        const vsid = await sendTwilioMessage({ to, mediaUrl, body: lang === "hi" ? "दवा लेने का तरीका सुनें 🔊" : "औषध घेण्याची पद्धत ऐका 🔊" });
+        const vsid = await sendTwilioMessage({ to, mediaUrl, body: pack(lang).whatsapp.voiceCaption });
         await recordWaEvent({ sid: vsid, type: "wa_voice_sent", revisionId: rev.id, language: lang });
         voiceSent = true;
       }

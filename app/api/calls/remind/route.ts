@@ -44,6 +44,7 @@ export async function POST(req: Request) {
     if (to.length === 10) to = `91${to}`;
     if (!cfg.allowed.includes(to)) return fail(403, "not_allowed", "This number is not on the demo allow-list. Only configured test numbers can be called.");
 
+    if (!isLang(ctx.language) && ctx.language) return fail(409, "unsupported_language", "Twilio reminder calls support Hindi and Marathi only.");
     const lang = isLang(ctx.language) ? ctx.language : "hi";
     const key = randomBytes(12).toString("base64url");
     await createCall({ key, prescriptionId: ctx.prescriptionId, to, started: { kind: "reminder", doseEventId, revisionId: ctx.currentRevisionId, language: lang } });

@@ -268,14 +268,14 @@ export const actions = {
     return patient;
   },
 
-  createPrescription(input: Pick<Prescription, "patientId" | "source" | "stt" | "extraction" | "parser" | "transcriptRaw" | "transcriptEdited" | "draft" | "unplaced" | "parserNotes">): Prescription {
+  createPrescription(input: Pick<Prescription, "patientId" | "source" | "stt" | "extraction" | "parser" | "transcriptRaw" | "transcriptEdited" | "draft" | "unplaced" | "parserNotes"> & Pick<Partial<Prescription>, "consultation">): Prescription {
     const d = db();
     const t = now();
     const rx: Prescription = { ...input, id: newId("rx"), createdAt: t, updatedAt: t, status: "draft", revision: 0, acknowledged: [], changes: [], confirmation: null, followUp: { status: "none", at: null } };
     commit({ ...d, prescriptions: [rx, ...d.prescriptions] });
     if (state.mode === "cloud") {
-      const { id, patientId, source, stt, extraction, parser, transcriptRaw, transcriptEdited, draft, unplaced, parserNotes } = rx;
-      void enqueue(() => api("POST", "/prescriptions", { id, patientId, source, stt, extraction, parser, transcriptRaw, transcriptEdited, draft, unplaced, parserNotes }));
+      const { id, patientId, source, stt, extraction, parser, transcriptRaw, transcriptEdited, draft, unplaced, parserNotes, consultation } = rx;
+      void enqueue(() => api("POST", "/prescriptions", { id, patientId, source, stt, extraction, parser, transcriptRaw, transcriptEdited, draft, unplaced, parserNotes, consultation }));
     }
     return rx;
   },

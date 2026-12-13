@@ -16,21 +16,23 @@ import type { MedicationSchedule, ScheduledDoseEvent } from "../schedule/engine"
 import { classifyReply, INTENT_TO_RESPONSE, type ReplyIntent } from "../responses/intent";
 import { phoneHash, readReminderRef } from "./security";
 import type { InboundMessage, StatusUpdate } from "./envelope";
+import { applyFollowUpButton } from "./followUp";
+import { isFollowUpRef } from "../schedule/followUp";
 
 export interface ProcessContext { secret: string; now: string; contextWindowHours?: number }
-export type ProcessOutcome = { id: string; duplicate: boolean; processingStatus: ChannelEvent["processingStatus"] };
+export type ProcessOutcome = { id: string; duplicate: boolean; processingStatus: ChannelEvent["processingStatus"]; /** set when an end-of-course follow-up answer needs a doctor (caller raises the assistance request) */ followUpNeedsDoctor?: string };
 
 const tsToIso = (ts: string | null) => (ts && /^\d{9,11}$/.test(ts) ? new Date(Number(ts) * 1000).toISOString() : null);
 
 /** Is this dose event still the live, approved instruction it was sent for? */
-function currentAndActive(event: ScheduledDoseEvent | null, schedule: MedicationSchedule | null, rx: Prescription | null, revisions: PrescriptionRevision[]) {
+export function currentAndActive(event: ScheduledDoseEvent | null, schedule: MedicationSchedule | null, rx: Prescription | null, revisions: PrescriptionRevision[]) {
   if (!event || !schedule || !rx) return false;
   const current = revisions.find((r) => r.status === "confirmed");
   return event.status === "scheduled" && (schedule.status === "active" || schedule.status === "completed")
     && rx.status === "confirmed" && !rx.discardedAt && !!current && current.revision === event.prescriptionRevision && rx.confirmation?.revision === event.prescriptionRevision;
 }
 
-async function readDoseContext(tx: Tx, doseEventId: string) {
+export async function readDoseContext(tx: Tx, doseEventId: string) {
   const event = await tx.getDoseEvent(doseEventId);
   if (!event) return { event: null, schedule: null, rx: null, revisions: [] as PrescriptionRevision[], patient: null as Patient | null, openAlerts: [] as FollowUpAlert[] };
   const [schedule, rx, revisions, patient, openAlerts] = await Promise.all([tx.getSchedule(event.scheduleId), tx.getPrescription(event.prescriptionId), tx.getRevisions(event.prescriptionId), tx.getPatient(event.patientId), tx.getOpenAlerts(event.prescriptionId)]);
@@ -62,6 +64,12 @@ export async function processInboundMessage(repos: ParchiRepositories, msg: Inbo
 
     let intent: ReplyIntent;
     let dctx: Awaited<ReturnType<typeof readDoseContext>> | null = null;
+
+    if (msg.kind === "button" && isFollowUpRef(msg.payload)) {
+      const r = await applyFollowUpButton(tx, msg.payload, base, senderHash, ctx);
+      const out = finish(r.event);
+      return r.followUp?.status === "needs_doctor" ? { ...out, followUpNeedsDoctor: r.followUp.id } : out;
+    }
 
     if (msg.kind === "button") {
       const ref = readReminderRef(msg.payload, ctx.secret);
@@ -114,14 +122,20 @@ export async function processInboundMessage(repos: ParchiRepositories, msg: Inbo
 /** Each status transition (sent / delivered / read / failed) is its own idempotent record. Never touches adherence. */
 export async function processStatus(repos: ParchiRepositories, st: StatusUpdate, ctx: ProcessContext): Promise<ProcessOutcome> {
   const id = `wa_st_${st.id}_${st.rawStatus.replace(/[^a-z_]/gi, "").slice(0, 20) || "unknown"}`;
-  return repos.backend.transaction(async (tx) => {
+  // Which reminder attempt (if any) did we send under this provider message id? Read first, re-validated in the transaction.
+  const attempt = (await repos.backend.listDispatchAttempts()).find((a) => a.providerMessageId === st.id) ?? null;
+  const outcome = await repos.backend.transaction(async (tx) => {
     const existing = await tx.getChannelEvent(id);
     if (existing) return { id, duplicate: true, processingStatus: existing.processingStatus };
     tx.putChannelEvent({
       id, provider: "whatsapp", providerMessageId: st.id, eventType: "message_status", messageType: null, providerStatus: st.status === "other" ? st.rawStatus.slice(0, 20) : st.status,
-      senderHash: phoneHash(st.recipient, ctx.secret), patientId: null, doseEventId: null, prescriptionId: null, prescriptionRevision: null, intent: null,
+      senderHash: phoneHash(st.recipient, ctx.secret), patientId: attempt?.patientId ?? null, doseEventId: attempt?.doseEventId ?? null, prescriptionId: attempt?.prescriptionId ?? null, prescriptionRevision: attempt?.prescriptionRevision ?? null, intent: null,
       processingStatus: "status_recorded", responseId: null, alertId: null, errorCodes: st.errorCodes.slice(0, 10), providerTimestamp: tsToIso(st.timestamp), receivedAt: ctx.now, synthetic: true,
     });
-    return { id, duplicate: false, processingStatus: "status_recorded" };
+    return { id, duplicate: false, processingStatus: "status_recorded" as const };
   });
+  // Fold the transition into the reminder attempt (monotonic + idempotent, so it also runs on a duplicate callback to heal a crash between the two writes). Not adherence.
+  if (attempt && st.status !== "other")
+    await repos.dispatch.recordProviderStatus(st.id, st.status, tsToIso(st.timestamp) ?? ctx.now, st.errorCodes);
+  return outcome;
 }

@@ -1,0 +1,59 @@
+{
+ "symptoms": [
+  {
+   "text": "fever",
+   "presence": "reported",
+   "evidence": [
+    {
+     "turn_index": 1,
+     "quote": "bukhar hai"
+    }
+   ]
+  },
+  {
+   "text": "chest pain",
+   "presence": "reported",
+   "evidence": [
+    {
+     "turn_index": 1,
+     "quote": "seene mein dard"
+    }
+   ]
+  },
+  {
+   "text": "vomiting",
+   "presence": "reported",
+   "evidence": [
+    {
+     "turn_index": 2,
+     "quote": "ulti"
+    }
+   ]
+  },
+  {
+   "text": "headache",
+   "presence": "reported",
+   "evidence": [
+    {
+     "turn_index": 9,
+     "quote": "sir dard"
+    }
+   ]
+  },
+  {
+   "text": "Fever",
+   "presence": "reported",
+   "evidence": [
+    {
+     "turn_index": 1,
+     "quote": "BUKHAR hai."
+    }
+   ]
+  },
+  {
+   "text": "tonsillitis",
+   "presence": "reported",
+   "evidence": []
+  }
+ ]
+}

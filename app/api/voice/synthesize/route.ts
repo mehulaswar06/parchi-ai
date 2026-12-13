@@ -3,6 +3,7 @@ import { z } from "zod";
 import { buildPatientScript, scriptToSpeech } from "@/lib/script";
 import type { DraftMedicine, DraftState } from "@/lib/types";
 import { fingerprint } from "@/lib/validate";
+import { LANGUAGE_CODES, LANGUAGES } from "@/lib/languages";
 import { guard } from "@/lib/rateLimit";
 import { TTS_LIMITS, elevenLabsKey, getTtsConfig } from "@/lib/voice/config";
 
@@ -20,7 +21,7 @@ const Med = z.object({
 const Body = z.object({
   prescriptionId: z.string().min(1).max(64),
   fingerprint: z.string().regex(/^[0-9a-f]{8}$/),
-  language: z.enum(["hi", "mr"]),
+  language: z.enum(LANGUAGE_CODES),
   patientFirstName: z.string().trim().min(1).max(60),
   draft: z.object({
     diagnosis: z.string().nullable(),
@@ -60,7 +61,7 @@ export async function POST(req: Request) {
   const blocked = guard(req, "tts");
   if (blocked) return blocked;
   const parsed = Body.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return fail(400, "bad_request", "Invalid request. Language must be Hindi (hi) or Marathi (mr).");
+  if (!parsed.success) return fail(400, "bad_request", `Invalid request. Language must be one of: ${LANGUAGE_CODES.map((c) => `${LANGUAGES[c].name} (${c})`).join(", ")}.`);
   const { draft, language, fingerprint: fp, patientFirstName } = parsed.data;
 
   // Confirmation-state check: the draft must be exactly what the doctor confirmed.
@@ -72,13 +73,14 @@ export async function POST(req: Request) {
   const text = scriptToSpeech(buildPatientScript(asState, { name: patientFirstName }, language, { spoken: true }));
   if (text.length > TTS_LIMITS.maxChars) return fail(413, "too_long", "The patient script is too long for a single audio message.");
 
+  if (!cfg.languageReady(language)) return fail(503, "voice_not_configured", `No ElevenLabs voice is configured for ${LANGUAGES[language].name} (set ELEVENLABS_TTS_VOICE_ID_${LANGUAGES[language].voiceEnvSuffix}).`);
   const voice = cfg.voices[language];
   const started = Date.now();
   try {
-    let res = await synthesize(voice, cfg.model, text, language);
+    let res = await synthesize(voice, cfg.model, text, LANGUAGES[language].ttsLanguageCode);
     if (!res.ok && (res.status === 400 || res.status === 422)) {
       const body = await res.text();
-      // Some models reject language_code; retry once without it (the text itself is Devanagari).
+      // Some models reject language_code; retry once without it (the text is already in the patient's script).
       if (/language/i.test(body)) res = await synthesize(voice, cfg.model, text, null);
       else { const [s, c, m] = mapError(res.status, body); console.warn(`[tts] ElevenLabs error http=${res.status} code=${c}`); return fail(s, c, m); }
     }

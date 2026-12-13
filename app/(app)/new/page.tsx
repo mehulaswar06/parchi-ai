@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AlertCircle, ChevronDown, Cloud, Languages, Loader2, PlayCircle, Sparkles, UserPlus, Wand2 } from "lucide-react";
+import { ConsultationCapture, emptyConsultation, type ConsultationState } from "@/components/ConsultationCapture";
 import { MicButton } from "@/components/MicButton";
 import { PatientForm, emptyPatient, patientErrors, toPatientDraft, type PatientDraft } from "@/components/PatientForm";
 import { Badge, Button, Card, Loading, SectionTitle } from "@/components/ui";
@@ -42,6 +43,7 @@ function NewPrescription() {
   const [aiError, setAiError] = useState<string | null>(null);
   const [showRaw, setShowRaw] = useState(false);
   const typer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [consultation, setConsultation] = useState<ConsultationState>(emptyConsultation());
   const [stt, setStt] = useState<TranscriptionMeta | null>(null);
   const speech = useVoiceInput(recLang);
   const cloud = speech.provider === "elevenlabs";
@@ -70,6 +72,7 @@ function NewPrescription() {
   const choose = (id: string | "new") => {
     setSelected(id);
     setConsent(false); // consent is per encounter
+    setConsultation(emptyConsultation()); // recordings belong to one patient
     const p = db.patients.find((x) => x.id === id);
     setForm(p ? toPatientDraft(p) : emptyPatient());
   };
@@ -158,7 +161,9 @@ function NewPrescription() {
         patientId: patient.id, source, parser, extraction,
         stt: source === "elevenlabs" && stt ? { provider: "elevenlabs", model: stt.model, languageCode: stt.languageCode, fallbackUsed: stt.fallbackUsed } : undefined,
         transcriptRaw: raw || edited, transcriptEdited: edited,
-        draft: result.draft, unplaced: result.unplaced, parserNotes: result.notes,
+        draft: consultation.symptoms.length ? { ...result.draft, symptoms: consultation.symptoms } : result.draft,
+        consultation: consultation.recordings.length ? { recordings: consultation.recordings } : undefined,
+        unplaced: result.unplaced, parserNotes: result.notes,
       });
       router.push(`/rx/${rx.id}`);
     } catch (e) {
@@ -318,6 +323,7 @@ function NewPrescription() {
           <p className="mt-2 text-center text-xs text-muted">The draft is unverified until you review and confirm it.</p>
         </Card>
       </div>
+      <ConsultationCapture value={consultation} onChange={setConsultation} />
     </div>
   );
 }

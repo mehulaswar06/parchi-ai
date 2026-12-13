@@ -23,7 +23,7 @@ export function GET() {
         enabled: t.enabled,
         configured: t.configured,
         flag: t.flag,
-        voices: { hi: !!t.voices.hi, mr: !!t.voices.mr }, // presence only
+        voices: Object.fromEntries(Object.entries(t.voices).map(([l, v]) => [l, !!v])), // presence only
       },
     },
     { headers: { "cache-control": "no-store" } },

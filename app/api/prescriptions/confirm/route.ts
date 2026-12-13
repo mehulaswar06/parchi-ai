@@ -1,7 +1,10 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { accessCodeSecret, prepareConfirmation } from "@/lib/confirm";
 import { isDbConfigured } from "@/lib/db/client";
 import { ConfirmConflict, confirmPrescription } from "@/lib/db/confirm";
+import { autoGenerateApprovedAudio } from "@/lib/db/audio";
+import { autoAudioLanguages } from "@/lib/voice/autoAudio";
+import { getTtsConfig } from "@/lib/voice/config";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,11 +25,17 @@ export async function POST(req: Request) {
 
   try {
     const r = await confirmPrescription(prepared.body, { fingerprint: prepared.fingerprint, snapshot: prepared.snapshot, secret });
+    // Approved audio (patient language + one fallback) is generated AFTER the response: confirmation and calls never wait on synthesis.
+    const audioLanguages = getTtsConfig().enabled ? autoAudioLanguages(prepared.body.patient.language) : [];
+    if (audioLanguages.length) {
+      const { prescription, patient } = prepared.body;
+      after(() => autoGenerateApprovedAudio(prescription.id, r.revisionId, patient.language).then(() => undefined, () => undefined));
+    }
     // The plaintext code appears only in this response body. Never log it.
     return NextResponse.json({
       revisionId: r.revisionId, version: r.version, supersededVersion: r.supersededVersion, fingerprint: r.fingerprint,
       accessCode: r.code, accessCodeExpiresAt: r.expiresAt.toISOString(), scripts: prepared.snapshot.scripts,
-      doseCount: r.doseCount, doseFlags: r.doseFlags,
+      doseCount: r.doseCount, doseFlags: r.doseFlags, audio: { scheduled: audioLanguages },
     }, { headers });
   } catch (e) {
     if (e instanceof ConfirmConflict) return fail(409, e.message, "conflict");

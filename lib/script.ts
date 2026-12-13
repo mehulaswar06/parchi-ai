@@ -1,57 +1,38 @@
+import { pack, type Language } from "./languages";
 import { numberToWords, ordinalMedicine, spokenDose, spokenMedicineName, spokenStrength } from "./spoken";
-import type { DraftState, Language, Patient } from "./types";
+import type { DraftState, Patient } from "./types";
 import { parseSchedule, fmtFrac } from "./medicines/quantity";
 import { frequencyByLabel, timingByLabel } from "./vocab";
 
 /** Explicit slot pattern (1-0-1) in the patient's language, quantities unchanged. */
-const SLOT_WORDS = { hi: { 3: ["सुबह", "दोपहर", "रात"], 4: ["सुबह", "दोपहर", "शाम", "रात"] }, mr: { 3: ["सकाळी", "दुपारी", "रात्री"], 4: ["सकाळी", "दुपारी", "संध्याकाळी", "रात्री"] } } as const;
 function localSlots(label: string | null, lang: Language): string | null {
   const s = parseSchedule(label);
   if (s.kind !== "slots") return null;
-  const names = SLOT_WORDS[lang][s.slots.length as 3 | 4];
+  const names = pack(lang).script.slots[s.slots.length as 3 | 4];
+  if (!names) return null;
   return s.slots.map((q, i) => `${names[i]} ${fmtFrac(q)}`).join(", ");
 }
 
-/**
- * Builds the patient-language instruction script ONLY from doctor-confirmed fields.
- * No indications, purposes or extra advice are added. Free-text the doctor typed is read verbatim.
- */
-const T = {
-  hi: {
-    intro: (n: string) => `नमस्ते ${n} जी। यह एक नमूना डेमो संदेश है। डॉक्टर ने आपके लिए ये दवाइयाँ लिखी हैं।`,
-    days: (d: number, spoken = false) => `${spoken ? numberToWords(d, "hi") : d} दिन तक`,
-    tablet: "गोली", tablets: "गोलियाँ", capsule: "कैप्सूल",
-    advice: "डॉक्टर की सलाह, जैसी लिखी गई है:",
-    followUp: (d: number, spoken = false) => `${spoken ? numberToWords(d, "hi") : d} दिन बाद दोबारा दिखाने आएँ।`,
-    close: "कोई भी सवाल हो तो अपने डॉक्टर से पूछें।",
-  },
-  mr: {
-    intro: (n: string) => `नमस्कार ${n}. हा एक नमुना डेमो संदेश आहे. डॉक्टरांनी तुमच्यासाठी ही औषधे लिहिली आहेत.`,
-    days: (d: number, spoken = false) => `${spoken ? numberToWords(d, "mr") : d} दिवस`,
-    tablet: "गोळी", tablets: "गोळ्या", capsule: "कॅप्सूल",
-    advice: "डॉक्टरांचा सल्ला, जसा लिहिला आहे तसा:",
-    followUp: (d: number, spoken = false) => `${spoken ? numberToWords(d, "mr") : d} दिवसांनी पुन्हा तपासणीसाठी या.`,
-    close: "काही प्रश्न असल्यास तुमच्या डॉक्टरांना विचारा.",
-  },
-};
-
+/** Written-script dose words ("1 tablet" -> the patient language); digits are kept. */
 function localDose(dose: string, lang: Language): string {
-  const t = T[lang];
+  const p = pack(lang);
   return dose
-    .replace(/^½\s*tablet$/i, lang === "hi" ? "आधी गोली" : "अर्धी गोळी")
-    .replace(/^(\d+)\s*tablets?$/i, (_, n) => `${n} ${n === "1" ? t.tablet : t.tablets}`)
-    .replace(/^(\d+)\s*capsules?$/i, (_, n) => `${n} ${t.capsule}`);
+    .replace(/^½\s*tablet$/i, p.script.halfTablet)
+    .replace(/^(\d+)\s*tablets?$/i, (_, n) => `${n} ${p.forms.tablet[n === "1" ? 0 : 1]}`)
+    .replace(/^(\d+)\s*capsules?$/i, (_, n) => `${n} ${p.forms.capsule[n === "1" ? 0 : 1]}`);
 }
 
 export interface ScriptLine { kind: "intro" | "medicine" | "advice" | "followup" | "close"; text: string }
 
 /**
  * Patient script from doctor-confirmed fields ONLY. Nothing is inferred or added.
- * `spoken: true` produces the audio version: numbers as words, units and catalog names in Devanagari.
+ * `spoken: true` produces the audio version: numbers as words, units and catalog names in the patient's script.
+ * All wording comes from the language registry (lib/languages): this file has no per-language text.
  * Values are never changed, only how they are said. Advice is read exactly as the doctor confirmed it.
  */
 export function buildPatientScript(d: DraftState, patient: Pick<Patient, "name">, lang: Language, opts: { spoken?: boolean } = {}): ScriptLine[] {
-  const t = T[lang];
+  const p = pack(lang);
+  const t = p.script;
   const spoken = !!opts.spoken;
   const lines: ScriptLine[] = [{ kind: "intro", text: t.intro(patient.name.replace(/\s*\(synthetic\)\s*/i, " ").trim().split(" ")[0]) }];
   d.medicines.forEach((m, i) => {
@@ -62,14 +43,14 @@ export function buildPatientScript(d: DraftState, patient: Pick<Patient, "name">
     const parts = [
       spoken ? `${ordinalMedicine(i, lang)}: ${name}${strength ? ` ${strength}` : ""}` : `${i + 1}. ${name}${strength ? ` ${strength}` : ""}`,
       m.dose ? (spoken ? spokenDose(m.dose, lang) : localDose(m.dose, lang)) : null,
-      freq ? freq[lang] : localSlots(m.frequency, lang) ?? m.frequency,
-      timing ? timing[lang] : m.timing,
-      m.duration_days ? t.days(m.duration_days, spoken) : null,
+      freq ? p.frequency[freq.code] : localSlots(m.frequency, lang) ?? m.frequency,
+      timing ? p.timing[timing.code] : m.timing,
+      m.duration_days ? t.days(spoken ? numberToWords(m.duration_days, lang) : String(m.duration_days), m.duration_days) : null,
     ].filter(Boolean);
-    lines.push({ kind: "medicine", text: parts.join(", ") + (lang === "hi" ? "।" : ".") });
+    lines.push({ kind: "medicine", text: parts.join(", ") + t.sentenceEnd });
   });
   if (d.advice.length) lines.push({ kind: "advice", text: `${t.advice} ${d.advice.map((a) => a.trim()).filter(Boolean).join(" ")}` });
-  if (d.follow_up_days) lines.push({ kind: "followup", text: t.followUp(d.follow_up_days, spoken) });
+  if (d.follow_up_days) lines.push({ kind: "followup", text: t.followUp(spoken ? numberToWords(d.follow_up_days, lang) : String(d.follow_up_days), d.follow_up_days) });
   lines.push({ kind: "close", text: t.close });
   return lines;
 }

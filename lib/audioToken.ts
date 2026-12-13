@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { isLanguage, type Language } from "./languages";
 
 /**
  * Signed, expiring capability token for approved patient audio. Pure (no DB, no server-only) so it is unit-checkable.
@@ -6,7 +7,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
  * audioVersion; the fetch route still re-checks latest+confirmed against the DB, so a valid token alone never wins.
  * Tokens must never be logged.
  */
-export type AudioLang = "hi" | "mr";
+export type AudioLang = Language;
 export interface AudioTokenClaims { rev: string; lang: AudioLang; av: number; exp: number }
 
 export const AUDIO_TOKEN_TTL_S = 15 * 60;
@@ -37,7 +38,7 @@ export function verifyAudioToken(token: string, secret: string, now = Date.now()
   if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
   try {
     const c = JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8")) as Partial<AudioTokenClaims>;
-    if (typeof c.rev !== "string" || (c.lang !== "hi" && c.lang !== "mr") || !Number.isInteger(c.av) || !Number.isFinite(c.exp)) return null;
+    if (typeof c.rev !== "string" || !isLanguage(c.lang) || !Number.isInteger(c.av) || !Number.isFinite(c.exp)) return null;
     if ((c.exp as number) * 1000 < now) return null;
     return { rev: c.rev, lang: c.lang, av: c.av as number, exp: c.exp as number };
   } catch { return null; }

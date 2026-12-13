@@ -46,7 +46,7 @@ export async function recordDoseResponse(callKey: string, doseEventId: string, o
     .where(and(eq(doseEvents.id, doseEventId), inArray(doseEvents.status, [...OPEN_DOSE_STATUSES]))).returning({ id: doseEvents.id });
   if (updated.length === 0) return false;
   await db.insert(callEvents).values({ id: randomUUID(), callKey, type: EVENT_FOR[outcome], payload: { doseEventId } });
-  if (outcome === "help") await db.insert(assistanceRequests).values({ id: randomUUID(), prescriptionId: p.prescriptionId, patientId: p.patientId, channel: "call", message: `Patient asked for help during a dose reminder call (dose event ${doseEventId}).` });
+  if (outcome === "help") await db.insert(assistanceRequests).values({ id: randomUUID(), prescriptionId: p.prescriptionId, patientId: p.patientId, callKey, channel: "call", message: `Patient asked for help during a dose reminder call (dose event ${doseEventId}).` });
   return true;
 }
 

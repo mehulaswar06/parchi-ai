@@ -4,6 +4,9 @@ import { parseTranscript } from "../lib/parser";
 import { confirmCandidate, viewMatch } from "../lib/medicines/draftMatch";
 import { applyForm } from "../lib/medicines/form";
 import { fingerprint } from "../lib/validate";
+import { buildPatientScript, scriptToSpeech } from "../lib/script";
+import { numberToWords } from "../lib/spoken";
+import { approvedSpeechText } from "../lib/voice/tts";
 import { SAMPLE_TRANSCRIPT } from "../lib/types";
 
 const r = parseTranscript(SAMPLE_TRANSCRIPT);
@@ -22,9 +25,33 @@ if (ok.ok) {
   assert.equal(ok.fingerprint, fingerprint(draft));
   assert.ok(ok.snapshot.scripts.hi.speech.includes("एज़िथ्रोमाइसिन") || ok.snapshot.scripts.hi.speech.length > 20);
   assert.ok(ok.snapshot.scripts.mr.lines.length >= 3);
+  // Languages: hi, mr, en are snapshotted; Kannada is gated off and must not appear.
+  assert.deepEqual(Object.keys(ok.snapshot.scripts).sort(), ["en", "hi", "mr"]);
+  assert.ok(ok.snapshot.scripts.en.lines.length >= 3 && ok.snapshot.scripts.en.speech.length > 20, "en script in snapshot");
   // scripts must not leak unapproved review metadata
   assert.ok(!ok.snapshot.scripts.hi.speech.includes(draft.medicines[0].spoken) || draft.medicines[0].spoken === "");
 }
+
+// English patient: the confirmed prescription yields the en script and audio text from CONFIRMED data only (no translation, doses intact)
+const en = prepareConfirmation({ ...mk(), patient: { ...mk().patient, language: "en" } });
+assert.ok(en.ok, JSON.stringify(en));
+if (en.ok) {
+  assert.equal(en.snapshot.patient.language, "en");
+  const expected = scriptToSpeech(buildPatientScript(draft, { name: "Test Patient" }, "en", { spoken: true }));
+  assert.equal(en.snapshot.scripts.en.speech, expected, "en script is rebuilt server-side from the confirmed draft");
+  assert.equal(approvedSpeechText(en.snapshot, "en"), expected, "the audio text is exactly the stored en script");
+  assert.equal(approvedSpeechText(en.snapshot, "kn" as never), "", "no Kannada script or audio");
+  const meds = draft.medicines;
+  const lines = en.snapshot.scripts.en.lines.filter((l) => l.kind === "medicine");
+  assert.equal(lines.length, meds.length);
+  meds.forEach((m, i) => { // every confirmed name is present verbatim; strengths and durations are spoken as the same numbers
+    assert.ok(lines[i].text.includes(m.name!), `en line ${i} names ${m.name}`);
+    if (m.duration_days) assert.ok(lines[i].text.includes(numberToWords(m.duration_days, "en")), `en line ${i} keeps the duration`);
+  });
+  assert.equal(JSON.stringify(en.snapshot.draft), JSON.stringify(ok.ok ? ok.snapshot.draft : null), "same confirmed draft regardless of language");
+}
+assert.equal(prepareConfirmation({ ...mk(), patient: { ...mk().patient, language: "kn" } }).ok, false, "kn is not accepted");
+assert.equal(prepareConfirmation({ ...mk(), patient: { ...mk().patient, language: "ta" } }).ok, false);
 
 // invalid: bad duration, unresolved blocker, junk payload
 const bad = structuredClone(draft); bad.medicines[0].duration_days = -2;

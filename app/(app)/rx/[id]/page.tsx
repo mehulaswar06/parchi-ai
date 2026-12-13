@@ -1,5 +1,6 @@
 "use client";
 
+import { languageName } from "@/lib/languages";
 import { useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -35,7 +36,7 @@ export default function PrescriptionPage() {
           <Link href="/dashboard" className="mb-2 inline-flex items-center gap-1 text-sm text-muted hover:text-teal-900"><ArrowLeft className="h-4 w-4" /> Dashboard</Link>
           <h1 className="font-display text-3xl font-semibold text-teal-950">{patient.name}</h1>
           <p className="text-sm text-muted">
-            {patient.age ?? "—"} y · {patient.sex} · prefers {patient.language === "hi" ? "Hindi" : "Marathi"} · {patient.phone || "no phone"} · created {fmtDateTime(rx.createdAt)}
+            {patient.age ?? "—"} y · {patient.sex} · prefers {languageName(patient.language)} · {patient.phone || "no phone"} · created {fmtDateTime(rx.createdAt)}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

@@ -3,6 +3,7 @@ import type { ChannelEvent, DoseEvent, FollowUpAlert, PatientResponse, Prescript
 import type { StorageBackend, Tx } from "../repository";
 import type { MedicationSchedule } from "../../schedule/engine";
 import type { DispatchAttempt } from "../../schedule/dispatch";
+import type { CourseFollowUp } from "../../schedule/followUp";
 
 /**
  * In-memory backend with the same transactional semantics as Postgres (serialised, all-or-nothing).
@@ -19,6 +20,7 @@ export class MemoryBackend implements StorageBackend {
   private schedules = new Map<string, MedicationSchedule>();
   private attempts = new Map<string, DispatchAttempt>();
   private channelEvents = new Map<string, ChannelEvent>();
+  private followUps = new Map<string, CourseFollowUp>();
   private seededAt: string | null = null;
   private lock: Promise<unknown> = Promise.resolve();
 
@@ -41,6 +43,8 @@ export class MemoryBackend implements StorageBackend {
         putSchedule: (s) => writes.push(() => this.schedules.set(s.id, structuredClone(s))),
         putDispatchAttempt: (a) => writes.push(() => this.attempts.set(a.id, structuredClone(a))),
         getChannelEvent: async (id) => c(this.channelEvents.get(id)),
+        getCourseFollowUp: async (id) => c(this.followUps.get(id)),
+        putCourseFollowUp: (f) => writes.push(() => this.followUps.set(f.id, structuredClone(f))),
         putChannelEvent: (e) => writes.push(() => this.channelEvents.set(e.id, structuredClone(e))),
         putPatient: (p) => writes.push(() => this.patients.set(p.id, structuredClone(p))),
         putPrescription: (rx) => writes.push(() => this.prescriptions.set(rx.id, structuredClone(rx))),
@@ -66,13 +70,14 @@ export class MemoryBackend implements StorageBackend {
   async listDoseEvents() { return [...this.doseEvents.values()].map((e) => structuredClone(e)); }
   async listEventsBetween(from: string, to: string) { return [...this.doseEvents.values()].filter((e) => e.scheduledAt >= from && e.scheduledAt <= to).map((e) => structuredClone(e)); }
   async listDispatchAttempts() { return [...this.attempts.values()].map((a) => structuredClone(a)); }
+  async listCourseFollowUps() { return [...this.followUps.values()].map((f) => structuredClone(f)); }
   async listChannelEvents() { return [...this.channelEvents.values()].map((e) => structuredClone(e)); }
   /** Test helper: responses are otherwise only listed per patient. */
   async listAllResponses() { return [...this.responses.values()].map((r) => structuredClone(r)); }
   async isSeeded() { return this.seededAt !== null; }
   async markSeeded(at: string) { this.seededAt = at; }
   async clear() {
-    for (const m of [this.patients, this.prescriptions, this.revisions, this.doseEvents, this.alerts, this.responses, this.schedules, this.attempts, this.channelEvents] as Map<string, unknown>[]) m.clear();
+    for (const m of [this.patients, this.prescriptions, this.revisions, this.doseEvents, this.alerts, this.responses, this.schedules, this.attempts, this.channelEvents, this.followUps] as Map<string, unknown>[]) m.clear();
     this.seededAt = null;
   }
 }

@@ -3,6 +3,8 @@ import { viewMatch } from "../medicines/draftMatch";
 import { calculateQuantity, fmtFrac, parseDose, parseSchedule } from "../medicines/quantity";
 import { ingredientById, medicineById } from "../medicines/registry";
 import type { ScheduledDoseEvent } from "../schedule/engine";
+import { LANGUAGE_CODES } from "../languages";
+import { ConsultationSchema, SymptomEntrySchema, symptomsForSigning } from "../consultation";
 import type { DraftMedicine, Language, Patient, Prescription } from "../types";
 
 /**
@@ -111,6 +113,8 @@ export interface PrescriptionRevision {
   instructions: string[]; // per-medicine instruction lines derived from the approved fields
   advice: string[];
   followUp: { afterDays: number | null };
+  /** Consultation symptoms the DOCTOR confirmed, with their evidence quotes. Proposed/unreviewed ones are never included. Absent on older revisions. */
+  symptoms?: { id: string; text: string; origin: "extracted" | "doctor"; recordingId: string | null; evidence: { turn: number; speaker: "doctor" | "patient" | "other"; quote: string }[] }[];
   confirmedBy: { doctorName: string; doctorLabel: string };
   confirmedAt: string;
   createdAt: string;
@@ -281,6 +285,7 @@ export function buildRevision(
     instructions: medicines.map(instructionLine),
     advice: [...rx.draft.advice],
     followUp: { afterDays: rx.draft.follow_up_days },
+    symptoms: symptomsForSigning(rx.draft),
     confirmedBy: { doctorName: args.doctorName, doctorLabel: args.doctorLabel },
     confirmedAt: args.confirmedAt,
     createdAt: args.confirmedAt,
@@ -306,7 +311,7 @@ export const PatientInputSchema = z.object({
   name: str(80).trim().min(2),
   age: z.number().int().min(0).max(120).nullable(),
   sex: z.enum(["F", "M", "Other"]),
-  language: z.enum(["hi", "mr"]),
+  language: z.enum(LANGUAGE_CODES),
   phone: z.string().max(20).regex(/^$|^\+?[\d\s-]{8,16}$/, "Invalid synthetic phone"),
   consent: z.boolean(),
   communicationConsent: z.boolean().optional(),
@@ -347,6 +352,7 @@ export const DraftStateSchema = z.object({
   medicines: z.array(DraftMedicineSchema).max(30),
   advice: z.array(str(300)).max(20),
   follow_up_days: z.number().int().positive().max(3650).nullable(),
+  symptoms: z.array(SymptomEntrySchema).max(20).optional(),
 });
 
 const ChangeRecordSchema = z.object({
@@ -370,6 +376,8 @@ export const PrescriptionCreateSchema = z.object({
   transcriptRaw: str(5000),
   transcriptEdited: str(5000),
   draft: DraftStateSchema,
+  /** Consented diarized recordings (consent per recording, transcript, roles). Never any audio. */
+  consultation: ConsultationSchema.optional(),
   unplaced: z.array(str(600)).max(30),
   parserNotes: z.array(str(600)).max(40),
 });
@@ -392,7 +400,7 @@ export const FollowUpSchema = z.object({ status: z.enum(["none", "better", "atte
 export const AudioRefSchema = z.object({
   revision: z.number().int().positive(),
   fingerprint: z.string().regex(/^[0-9a-f]{8}$/),
-  language: z.enum(["hi", "mr"]),
+  language: z.enum(LANGUAGE_CODES),
   model: str(60),
   voiceId: str(60),
   chars: z.number().int().min(0).max(100_000),

@@ -1,6 +1,7 @@
 import type { Medicine } from "./schema";
+import type { Language } from "./languages";
 
-export type Language = "hi" | "mr";
+export type { Language };
 export type Sex = "F" | "M" | "Other";
 
 export interface Patient {
@@ -52,12 +53,75 @@ export interface MedicineMatchDecision {
   rejected: string[];
 }
 
+/** Who a diarized speaker is. Assigned by the DOCTOR (speaker ids from the transcriber are anonymous: speaker_0, speaker_1...). */
+export type SpeakerRole = "doctor" | "patient" | "other";
+
+/** One uninterrupted stretch of speech by one speaker. `text` is verbatim from the transcriber. */
+export interface DiarizedTurn {
+  speakerId: string; // anonymous transcriber label, e.g. "speaker_0"
+  text: string;
+  start: number | null; // seconds
+  end: number | null;
+}
+
+/** Where a symptom statement came from: a verbatim quote inside one turn of the recorded conversation. */
+export interface SymptomEvidence {
+  turn: number; // index into the recording's turns
+  speaker: SpeakerRole; // role of that turn's speaker when extracted
+  quote: string; // verbatim substring of the turn text
+}
+
+/**
+ * A symptom exactly as said in the consultation. Never a diagnosis, severity or judgement.
+ * "proposed" = extracted/added but not yet reviewed; only "confirmed" entries reach the signed revision.
+ */
+export interface SymptomEntry {
+  id: string;
+  text: string; // short plain wording; doctor-editable
+  status: "proposed" | "confirmed";
+  origin: "extracted" | "doctor";
+  /** Text as extracted, kept when the doctor edits the wording. */
+  extractedText?: string;
+  recordingId?: string | null;
+  evidence: SymptomEvidence[];
+}
+
 export interface DraftState {
   diagnosis: string | null;
   medicines: DraftMedicine[];
   advice: string[];
   follow_up_days: number | null;
+  /** Consultation symptoms (parchi-ai-arf). Optional: absent on drafts without a recorded consultation. */
+  symptoms?: SymptomEntry[];
 }
+
+/** Consent captured for ONE recording (never reused for another). */
+export interface RecordingConsent {
+  recordingId: string;
+  grantedBy: "patient" | "guardian";
+  /** What the person agreed to; fixed text version so the record says exactly what was shown. */
+  scope: "consultation_audio_transcription_and_symptom_extraction";
+  noticeVersion: string;
+  grantedAt: string; // ISO time the doctor recorded the consent, before recording started
+  recordedBy: string; // doctor identity label (DEMO_DOCTOR.name here)
+}
+
+/** One consented recording. No audio is kept: only consent + the diarized transcript the doctor can see. */
+export interface ConsultationRecording {
+  recordingId: string;
+  consent: RecordingConsent;
+  turns: DiarizedTurn[];
+  roles: Record<string, SpeakerRole>; // speakerId -> role (doctor-assigned)
+  durationSec: number | null;
+  languageCode: string | null;
+  model: string;
+  diarized: boolean;
+  startedAt: string;
+  audioStored: false;
+  symptomExtraction?: { provider: "gemini"; model: string; latencyMs: number; proposed: number; discarded: number };
+}
+
+export interface Consultation { recordings: ConsultationRecording[] }
 
 export interface ChangeRecord {
   id: string;
@@ -96,6 +160,8 @@ export interface Prescription {
   transcriptRaw: string;
   transcriptEdited: string;
   draft: DraftState;
+  /** Consented, diarized consultation recordings (parchi-ai-arf). Written at creation; not patchable. */
+  consultation?: Consultation;
   unplaced: string[]; // dictated sentences the parser could not place
   parserNotes: string[];
   acknowledged: string[];

@@ -1,0 +1,44 @@
+{
+ "symptoms": [
+  {
+   "text": "fever for 3 days",
+   "presence": "reported",
+   "evidence": [
+    {
+     "turn_index": 1,
+     "quote": "teen din se bukhar hai"
+    }
+   ]
+  },
+  {
+   "text": "sore throat",
+   "presence": "reported",
+   "evidence": [
+    {
+     "turn_index": 1,
+     "quote": "gale mein dard hai"
+    }
+   ]
+  },
+  {
+   "text": "headache at night",
+   "presence": "reported",
+   "evidence": [
+    {
+     "turn_index": 3,
+     "quote": "raat ko sir dard hota hai"
+    }
+   ]
+  },
+  {
+   "text": "cough",
+   "presence": "denied",
+   "evidence": [
+    {
+     "turn_index": 3,
+     "quote": "Khansi nahi hai"
+    }
+   ]
+  }
+ ]
+}

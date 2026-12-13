@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ChevronDown, Download, FileText, Loader2, MessageCircle, Pause, Play, Printer, RotateCcw, Sparkles, Square, Volume2, X } from "lucide-react";
 import { buildPrescriptionPdf } from "@/lib/pdf";
 import { buildPatientScript, type ScriptLine } from "@/lib/script";
+import { LANGUAGE_CODES, pack } from "@/lib/languages";
 import type { Language, Patient, Prescription } from "@/lib/types";
 import { currentRevision, generatePatientAudio, getPatientAudio, purgePatientAudio, type PatientAudio } from "@/lib/voice/patientAudio";
 import { actions } from "@/lib/store";
@@ -81,7 +82,7 @@ let ttsHealth: Promise<TtsHealth> | null = null;
 const loadTtsHealth = () =>
   (ttsHealth ??= fetch("/api/health/voice", { cache: "no-store" }).then((r) => r.json()).then((j) => ({ enabled: !!j.tts?.enabled, model: j.tts?.model ?? "" })).catch(() => ({ enabled: false, model: "" })));
 
-const LANG_NAME: Record<Language, string> = { hi: "Hindi · हिंदी", mr: "Marathi · मराठी" };
+const langName = (l: Language) => `${pack(l).name} · ${pack(l).nativeName}`;
 const fmtDur = (s: number) => (Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}` : "–:––");
 
 /** Browser speechSynthesis fallback — always labelled as such, never presented as ElevenLabs. */
@@ -91,14 +92,15 @@ function useBrowserTts(script: ScriptLine[], lang: Language) {
   const [line, setLine] = useState(-1);
   const runId = useRef(0);
   const exact = voices.find((v) => v.lang.toLowerCase().startsWith(lang));
-  const hindi = voices.find((v) => v.lang.toLowerCase().startsWith("hi"));
-  const voice = exact ?? (lang === "mr" ? hindi : undefined);
+  const fallbackLocale = pack(lang).browserFallbackLocale;
+  const fallback = fallbackLocale ? voices.find((v) => v.lang.toLowerCase().startsWith(fallbackLocale.slice(0, 2).toLowerCase())) : undefined;
+  const voice = exact ?? fallback;
   const warning = supported === false
     ? "This browser has no speech synthesis. The script is shown as text only."
     : exact ? null
-    : lang === "mr" && hindi ? "No Marathi voice is installed on this device. The browser fallback uses a Hindi voice, so Marathi pronunciation will be inaccurate."
-    : voices.length === 0 ? "No browser voices are available yet. Playback may use a default voice that cannot read Devanagari."
-    : `No ${lang === "hi" ? "Hindi" : "Marathi"} voice is installed on this device. A suitable regional-language browser voice is unavailable.`;
+    : fallback ? `No ${pack(lang).name} voice is installed on this device. The browser fallback uses a ${fallback.lang} voice, so ${pack(lang).name} pronunciation will be inaccurate.`
+    : voices.length === 0 ? `No browser voices are available yet. Playback may use a default voice that cannot read ${pack(lang).name}.`
+    : `No ${pack(lang).name} voice is installed on this device. A suitable regional-language browser voice is unavailable.`;
   const stop = () => { runId.current++; window.speechSynthesis?.cancel(); setPlaying(false); setLine(-1); };
   const play = () => {
     if (!supported) return;
@@ -109,7 +111,7 @@ function useBrowserTts(script: ScriptLine[], lang: Language) {
       if (id !== runId.current) return;
       if (i >= script.length) { setPlaying(false); setLine(-1); return; }
       const u = new SpeechSynthesisUtterance(script[i].text);
-      u.lang = lang === "hi" ? "hi-IN" : voice?.lang ?? "mr-IN";
+      u.lang = exact?.lang ?? voice?.lang ?? pack(lang).locale;
       if (voice) u.voice = voice;
       u.rate = 0.9;
       u.onstart = () => id === runId.current && setLine(i);
@@ -132,7 +134,7 @@ function AudioPanel({ rx, patient }: { rx: Prescription; patient: Patient }) {
   const [checking, setChecking] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [reviewed, setReviewed] = useState<Record<Language, boolean>>({ hi: false, mr: false });
+  const [reviewed, setReviewed] = useState<Record<Language, boolean>>(() => Object.fromEntries(LANGUAGE_CODES.map((c) => [c, false])) as Record<Language, boolean>);
   const [scriptOpen, setScriptOpen] = useState(true);
   const [showBrowser, setShowBrowser] = useState(false);
   const [whatsapp, setWhatsapp] = useState(false);
@@ -196,11 +198,11 @@ function AudioPanel({ rx, patient }: { rx: Prescription; patient: Patient }) {
       />
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-ivory-deep/60 px-3 py-2 text-sm">
-        <span><span className="font-semibold text-teal-950">{patient.name}</span> <span className="text-muted">· prefers {LANG_NAME[patient.language]}</span></span>
-        <div className="grid grid-cols-2 gap-1 rounded-xl border border-line bg-white p-1" role="group" aria-label="Audio language">
-          {(["hi", "mr"] as Language[]).map((l) => (
+        <span><span className="font-semibold text-teal-950">{patient.name}</span> <span className="text-muted">· prefers {langName(patient.language)}</span></span>
+        <div className="flex flex-wrap gap-1 rounded-xl border border-line bg-white p-1" role="group" aria-label="Audio language">
+          {LANGUAGE_CODES.map((l) => (
             <button key={l} onClick={() => { stopMp3(); setLang(l); }} aria-pressed={lang === l} className={`rounded-lg px-3 py-1 text-sm font-medium ${lang === l ? "bg-teal-900 text-white" : "text-muted hover:bg-ivory-deep"}`}>
-              {l === "hi" ? "हिंदी" : "मराठी"}
+              {pack(l).nativeName}
             </button>
           ))}
         </div>
@@ -208,10 +210,11 @@ function AudioPanel({ rx, patient }: { rx: Prescription; patient: Patient }) {
 
       {/* Script review */}
       <button className="mb-2 flex w-full items-center justify-between text-left text-sm font-semibold text-teal-950" onClick={() => setScriptOpen((o) => !o)} aria-expanded={scriptOpen}>
-        Patient-language script ({lang === "hi" ? "Hindi" : "Marathi"}) — exactly what will be spoken
+        Patient-language script ({pack(lang).name}) — exactly what will be spoken
         <ChevronDown className={`h-4 w-4 transition ${scriptOpen ? "rotate-180" : ""}`} />
       </button>
-      {scriptOpen && <ScriptView script={spoken} active={browser.line} />}
+      {pack(lang).needsNativeReview && <p className="mb-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-900">{pack(lang).name} wording has not been reviewed by a native speaker yet. Read the script carefully, or have a {pack(lang).name} speaker check it, before sending it to a patient.</p>}
+      {scriptOpen && <ScriptView script={spoken} active={browser.line} lang={lang} />}
       <p className="mt-2 text-xs text-muted">Built only from doctor-confirmed fields. Numbers are spoken as words; values are unchanged. Advice is read exactly as confirmed. No indications or extra advice are added.</p>
 
       {cloud && (
@@ -249,7 +252,7 @@ function AudioPanel({ rx, patient }: { rx: Prescription; patient: Patient }) {
             <>
               <label className="mb-3 flex items-start gap-2 text-sm">
                 <input type="checkbox" className="mt-0.5 h-4 w-4 accent-emerald-600" checked={reviewed[lang]} onChange={(e) => setReviewed((r) => ({ ...r, [lang]: e.target.checked }))} />
-                <span>I have reviewed this {lang === "hi" ? "Hindi" : "Marathi"} script and it matches my confirmed prescription.</span>
+                <span>I have reviewed this {pack(lang).name} script and it matches my confirmed prescription.</span>
               </label>
               <Button variant="confirm" className="w-full" disabled={!reviewed[lang] || generating || !revision} onClick={generate}>
                 {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Volume2 className="h-4 w-4" />}
@@ -293,9 +296,9 @@ function AudioPanel({ rx, patient }: { rx: Prescription; patient: Patient }) {
   );
 }
 
-function ScriptView({ script, active }: { script: ScriptLine[]; active: number }) {
+function ScriptView({ script, active, lang }: { script: ScriptLine[]; active: number; lang: Language }) {
   return (
-    <ol className="space-y-1.5 rounded-2xl bg-ivory-deep/60 p-4 text-[15px] leading-relaxed" lang="hi">
+    <ol className="space-y-1.5 rounded-2xl bg-ivory-deep/60 p-4 text-[15px] leading-relaxed" lang={lang}>
       {script.map((l, i) => (
         <li key={i} className={`rounded-lg px-2 py-1 transition ${i === active ? "bg-emerald-100 text-emerald-950" : l.kind === "medicine" ? "font-medium text-teal-950" : "text-muted"}`}>
           {i === active && <Volume2 className="mr-1 inline h-4 w-4 text-emerald-700" />}{l.text}

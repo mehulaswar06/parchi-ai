@@ -9,6 +9,7 @@ import { buildRevision, newId, type PrescriptionRevision } from "../lib/data/mod
 import { confirmCandidate, viewMatch } from "../lib/medicines/draftMatch";
 import { calculateQuantity } from "../lib/medicines/quantity";
 import { applyAcceptance, generateEvents, proposeSchedule, reconcileEvents, utcToZoned, zonedToUtc, type MedicationSchedule } from "../lib/schedule/engine";
+import { applyProviderStatus, buildAttempt, ReminderSendError, type OutboundReminder, type ReminderSender } from "../lib/schedule/dispatch";
 import { MemoryBackend } from "../lib/data/backends/memory";
 import { ParchiRepositories, type StorageBackend } from "../lib/data/repository";
 import { fingerprint, validateDraft, blockers } from "../lib/validate";
@@ -179,8 +180,8 @@ async function contract(label: string, mk: () => StorageBackend) {
   clock = "2026-12-13T02:35:00.000Z"; // 08:05 IST — the 8:00 AM dose is due
   let run = await repos.dispatch.processDue({ channel: "unassigned" });
   assert.equal(run.prepared.length, 0); assert.equal(run.skipped.no_communication_consent, 1);
-  await repos.patients.upsert({ id: pid, name: "Rekha Sen (Synthetic)", age: 40, sex: "F", language: "mr", phone: "", consent: true, communicationConsent: true });
-  const [r1, r2] = await Promise.all([repos.dispatch.processDue(), repos.dispatch.processDue()]);
+  await repos.patients.upsert({ id: pid, name: "Rekha Sen (Synthetic)", age: 40, sex: "F", language: "mr", phone: "+91 90000 00099", consent: true, communicationConsent: true });
+  const [r1, r2] = await Promise.all([repos.dispatch.processDue({ channel: "whatsapp" }), repos.dispatch.processDue({ channel: "whatsapp" })]);
   assert.equal(r1.prepared.length + r2.prepared.length, 1, "concurrent processors prepare a reminder once");
   const payload = (r1.prepared[0] ?? r2.prepared[0])!;
   assert.deepEqual(Object.keys(payload).sort(), ["approvedInstructionReference", "communicationChannel", "doseEventId", "medicineId", "patientId", "preferredLanguage", "prescriptionId", "prescriptionRevision", "scheduledAt"].sort());
@@ -191,6 +192,70 @@ async function contract(label: string, mk: () => StorageBackend) {
   assert.ok(attempts.length === 1 && attempts[0].status === "prepared" && attempts[0].providerConfirmed === false);
   events = await repos.schedules.events(rxId);
   assert.ok(events.every((e) => ["scheduled", "cancelled", "superseded"].includes(e.status)), "no TAKEN / delivered status on schedule events");
+
+  // WhatsApp sending with a FAKE sender (no network): claim-before-send, once each, status recording, never TAKEN
+  const calls: OutboundReminder[] = [];
+  let mode: "ok" | "unknown_fail" | "not_sent_once" = "ok", failed1 = false;
+  const fake: ReminderSender = {
+    channel: "whatsapp",
+    async send(m) {
+      calls.push(m);
+      await new Promise((r) => setTimeout(r, 5)); // widen the race window for the concurrent run
+      if (mode === "unknown_fail") throw new ReminderSendError("timeout", "timeout");
+      if (mode === "not_sent_once" && !failed1) { failed1 = true; throw new ReminderSendError("not configured", "not_configured", true); }
+      return { providerMessageId: `wamid.FAKE.${calls.length}` };
+    },
+  };
+  const [s1, s2] = await Promise.all([repos.dispatch.sendPrepared(fake), repos.dispatch.sendPrepared(fake)]);
+  assert.equal(calls.length, 1, "two concurrent workers send the reminder exactly once");
+  assert.equal(s1.sent + s2.sent, 1); assert.equal(s1.notClaimed + s2.notClaimed + s1.considered + s2.considered >= 2, true);
+  assert.equal(calls[0].to, "+91 90000 00099"); assert.equal(calls[0].medicineName.length > 0, true); assert.equal(calls[0].localTime, "08:00");
+  const sentAtt = (await repos.dispatch.attempts()).find((a) => a.prescriptionId === rxId)!;
+  assert.ok(sentAtt.status === "sent" && sentAtt.providerConfirmed && sentAtt.providerMessageId === "wamid.FAKE.1" && sentAtt.sentAt && sentAtt.sendCount === 1);
+  assert.equal((await repos.dispatch.sendPrepared(fake)).considered, 0); assert.equal(calls.length, 1, "worker retry does not resend");
+  assert.equal((await repos.dispatch.processDue({ channel: "whatsapp" })).prepared.length, 0);
+  assert.equal((await repos.dispatch.sendPrepared(fake)).sent, 0); assert.equal(calls.length, 1, "re-preparing then re-sending still sends nothing");
+  // provider callbacks: monotonic, idempotent, out-of-order safe
+  clock = "2026-12-13T02:36:00.000Z";
+  await repos.dispatch.recordProviderStatus("wamid.FAKE.1", "read", clock);
+  await repos.dispatch.recordProviderStatus("wamid.FAKE.1", "delivered", clock); // late/out-of-order
+  await repos.dispatch.recordProviderStatus("wamid.FAKE.1", "failed", clock); // cannot undo read
+  await repos.dispatch.recordProviderStatus("wamid.FAKE.1", "read", clock);
+  let cur = (await repos.dispatch.attempts()).find((a) => a.id === sentAtt.id)!;
+  assert.ok(cur.status === "read" && cur.readAt && cur.deliveredAt && !cur.failedAt);
+  assert.equal(await repos.dispatch.recordProviderStatus("wamid.UNKNOWN", "delivered", clock), null);
+  assert.equal((await repos.responses.listForPatient(pid)).length, 0, "sending/delivery/read never record a dose as taken");
+  assert.ok((await repos.schedules.events(rxId)).every((e) => e.status !== ("taken" as string)));
+  {
+    const base = { ...sentAtt, status: "sent" as const };
+    assert.equal(applyProviderStatus({ ...base }, "failed", clock, [131026]).status, "failed");
+    assert.equal(applyProviderStatus({ ...base, status: "failed" as const }, "delivered", clock).status, "delivered", "late delivered heals a failed callback");
+    assert.equal(applyProviderStatus({ ...base, status: "failed" as const, providerMessageId: null }, "delivered", clock).status, "failed", "never-sent attempt ignores callbacks");
+  }
+  // ambiguous failure (timeout after claim) is NOT resent; definite not-sent failure is retried (bounded)
+  clock = "2026-12-13T14:35:00.000Z"; // 20:05 IST: the 8 PM paracetamol dose
+  await repos.dispatch.processDue({ channel: "whatsapp" });
+  mode = "unknown_fail";
+  const f1 = await repos.dispatch.sendPrepared(fake); assert.equal(f1.failed, 1);
+  const failAtt = (await repos.dispatch.attempts()).filter((a) => a.prescriptionId === rxId && a.status === "failed");
+  assert.ok(failAtt.length === 1 && failAtt[0].outcomeUnknown === true && failAtt[0].errorCodes?.[0] === "timeout");
+  mode = "ok"; const before = calls.length;
+  assert.equal((await repos.dispatch.sendPrepared(fake)).considered, 0); assert.equal(calls.length, before, "failed/unknown outcome is never auto-resent");
+  clock = "2026-12-13T15:35:00.000Z"; // 21:05 IST: the 9 PM cetirizine dose
+  await repos.dispatch.processDue({ channel: "whatsapp" });
+  mode = "not_sent_once";
+  const f2 = await repos.dispatch.sendPrepared(fake); assert.equal(f2.retryable, 1);
+  const f3 = await repos.dispatch.sendPrepared(fake); assert.equal(f3.sent, 1);
+  const cetAtt = (await repos.dispatch.attempts()).find((a) => a.doseEventId.length && a.status === "sent" && a.id !== sentAtt.id)!;
+  assert.equal(cetAtt.sendCount, 2); assert.equal(calls.length, before + 2);
+  // a late (expired) prepared attempt is skipped, not sent
+  {
+    const ev = (await repos.schedules.events(rxId)).find((e) => e.id !== sentAtt.doseEventId && e.status === "scheduled" && e.scheduledAt > clock)!;
+    await backend.transaction(async (tx) => { const pt = (await tx.getPatient(pid))!; tx.putDispatchAttempt(buildAttempt(ev, pt, "whatsapp", clock)); });
+    const sk = await repos.dispatch.sendPrepared(fake); assert.equal(sk.skipped, 1); assert.equal(calls.length, before + 2, "outside the dispatch window nothing is sent");
+  }
+  assert.equal((await repos.responses.listForPatient(pid)).length, 0);
+  console.log("  WhatsApp reminder sending (fake sender) ok");
 
   // 20: edit after confirmation → schedules superseded, FUTURE events superseded, past kept, old revision cannot dispatch
   clock = "2026-12-13T09:00:00.000Z"; // 14:30 IST day 1: 8 AM pcm event is past

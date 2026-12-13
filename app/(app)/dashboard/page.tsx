@@ -1,31 +1,51 @@
 "use client";
 
+import { languageName } from "@/lib/languages";
 import Link from "next/link";
 import { AlertTriangle, ArrowRight, CheckCircle2, ClipboardList, Clock3, FileText, Mic, RotateCcw } from "lucide-react";
+import { AssistanceQueueList } from "@/components/AssistanceQueue";
+import { CourseFollowUpList } from "@/components/CourseFollowUps";
 import { Badge, Button, Card, Empty, LinkButton, Loading, SectionTitle, fmtTime } from "@/components/ui";
 import { actions, isConfirmed, isToday, useDataState, useDB } from "@/lib/store";
+import { useAssistance } from "@/lib/useAssistance";
+import { useFollowUps } from "@/lib/useFollowUps";
 import { blockers, validateDraft } from "@/lib/validate";
 
 export default function Dashboard() {
   const db = useDB();
   const data = useDataState();
+  const help = useAssistance();
+  const followUps = useFollowUps();
   if (!db) return <Loading />;
 
   const today = db.prescriptions.filter((r) => isToday(r.createdAt));
   const confirmed = today.filter(isConfirmed);
   const pending = db.prescriptions.filter((r) => !isConfirmed(r));
   const attention = db.prescriptions.filter((r) => r.followUp.status === "attention");
+  const openHelp = help.state.kind === "ready" ? help.state.queue.open : 0; // real requests from Postgres
   const patient = (id: string) => db.patients.find((p) => p.id === id);
 
   const stats = [
     { label: "Today's prescriptions", value: today.length, icon: ClipboardList, tone: "text-teal-900 bg-teal-900/5" },
     { label: "Doctor-confirmed", value: confirmed.length, icon: CheckCircle2, tone: "text-emerald-700 bg-emerald-50" },
     { label: "Pending review", value: pending.length, icon: Clock3, tone: "text-amber-700 bg-amber-50" },
-    { label: "Follow-ups needing attention", value: attention.length, icon: AlertTriangle, tone: "text-red-700 bg-red-50" },
+    { label: "Follow-ups needing attention", value: attention.length + openHelp, icon: AlertTriangle, tone: "text-red-700 bg-red-50" },
   ];
 
   return (
     <div className="space-y-8">
+      {help.state.kind === "ready" && help.state.queue.open > 0 && (
+        <section aria-label="Help requests">
+          <SectionTitle eyebrow="Needs a reply" title={<span className="flex items-center gap-2"><AlertTriangle className="h-5 w-5 text-red-600" /> Help requests ({help.state.queue.open}{help.state.queue.urgentOpen ? `, ${help.state.queue.urgentOpen} urgent` : ""})</span>} />
+          <AssistanceQueueList state={help.state} resolve={help.resolve} quietWhenEmpty />
+        </section>
+      )}
+      {followUps.kind === "ready" && followUps.items.length > 0 && (
+        <section aria-label="End-of-course follow-ups">
+          <SectionTitle eyebrow="Course finished" title="End-of-course follow-ups" />
+          <CourseFollowUpList state={followUps} />
+        </section>
+      )}
       <section className="relative overflow-hidden rounded-3xl bg-teal-900 px-6 py-8 text-white sm:px-10 sm:py-10">
         <div className="absolute -right-16 -top-16 h-64 w-64 rounded-full bg-emerald-400/20 blur-2xl" aria-hidden />
         <div className="absolute bottom-0 right-10 hidden text-[160px] font-display leading-none text-white/5 sm:block" aria-hidden>℞</div>
@@ -96,7 +116,7 @@ export default function Dashboard() {
                 <Card key={p.id} className="flex items-center justify-between gap-3 p-3.5">
                   <div className="min-w-0">
                     <p className="truncate font-medium text-teal-950">{p.name}</p>
-                    <p className="text-xs text-muted">{p.age ?? "—"} y · {p.sex} · {p.language === "hi" ? "Hindi" : "Marathi"}</p>
+                    <p className="text-xs text-muted">{p.age ?? "—"} y · {p.sex} · {languageName(p.language)}</p>
                   </div>
                   <LinkButton href={`/new?patient=${p.id}`} variant="secondary" className="shrink-0 px-3 py-1.5 text-xs">
                     <Mic className="h-3.5 w-3.5" /> Dictate

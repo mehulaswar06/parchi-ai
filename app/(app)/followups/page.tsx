@@ -3,14 +3,17 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AlertTriangle, BellRing, CheckCircle2, Phone, PhoneOff, Smile, X } from "lucide-react";
+import { AssistanceQueueList } from "@/components/AssistanceQueue";
 import { RealCallDialog } from "@/components/RealCallDialog";
 import { Badge, Button, Card, Empty, LinkButton, Loading, SectionTitle, fmtDateTime } from "@/components/ui";
 import { FOLLOW_UP_PROMPT_HI } from "@/lib/script";
 import { actions, isConfirmed, useDB } from "@/lib/store";
+import { useAssistance } from "@/lib/useAssistance";
 import type { Patient, Prescription } from "@/lib/types";
 
 export default function FollowUpsPage() {
   const db = useDB();
+  const help = useAssistance();
   const [sim, setSim] = useState<string | null>(null);
   const [callRx, setCallRx] = useState<string | null>(null);
   const [callsOn, setCallsOn] = useState(false);
@@ -32,9 +35,9 @@ export default function FollowUpsPage() {
 
       <section>
         <SectionTitle eyebrow="Priority" title={<span className="flex items-center gap-2"><AlertTriangle className="h-5 w-5 text-red-600" /> Needs Attention</span>} />
-        {attention.length === 0 ? (
-          <Empty icon={<CheckCircle2 className="h-6 w-6" />} title="Nobody needs attention" body="Patients who press 2 in a simulated follow-up appear here." />
-        ) : (
+        <AssistanceQueueList state={help.state} resolve={help.resolve} quietWhenEmpty={attention.length > 0} />
+        {attention.length > 0 && <p className="mb-2 mt-4 text-xs font-medium uppercase tracking-wide text-muted">Simulated follow-ups (this browser only)</p>}
+        {attention.length === 0 ? null : (
           <div className="space-y-3">
             {attention.map((r) => (
               <Card key={r.id} className="flex flex-wrap items-center gap-4 border-red-300 bg-red-50/50 p-4">

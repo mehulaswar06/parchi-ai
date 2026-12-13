@@ -35,3 +35,9 @@ export async function lookupCode(codeHash: string) {
 export async function createCallAssistance(p: { prescriptionId: string | null; patientId: string | null }) {
   await getDb().insert(assistanceRequests).values({ id: randomUUID(), prescriptionId: p.prescriptionId, patientId: p.patientId, channel: "call", message: "Patient pressed 2 (help) on the Parchi Suno phone line." });
 }
+
+/** Failed code attempts recorded for ONE call (Bolna tool calls use this for the per-call try limit). */
+export async function callFailures(callSid: string): Promise<number> {
+  const [r] = await getDb().select({ n: sql<number>`count(*)::int` }).from(accessEvents).where(and(eq(accessEvents.callSid, callSid), inArray(accessEvents.type, FAIL_TYPES)));
+  return r?.n ?? 0;
+}

@@ -15,7 +15,7 @@ export const patients = pgTable("patients", {
   name: text("name").notNull(),
   age: integer("age"),
   sex: text("sex").notNull(), // "F" | "M" | "Other"
-  language: text("language").notNull(), // "hi" | "mr"
+  language: text("language").notNull(), // a registry code (lib/languages): hi | mr | kn | en
   phone: text("phone").notNull(),
   consent: boolean("consent").notNull().default(false),
   seeded: boolean("seeded").notNull().default(false),
@@ -88,7 +88,7 @@ export const approvedAudio = pgTable("approved_audio", {
   prescriptionId: text("prescription_id").notNull().references(() => prescriptions.id),
   revisionId: text("revision_id").notNull().references(() => revisions.id),
   revisionVersion: integer("revision_version").notNull(),
-  language: text("language").notNull(), // "hi" | "mr"
+  language: text("language").notNull(), // a registry code (lib/languages): hi | mr | kn | en
   audioVersion: integer("audio_version").notNull().default(1),
   mimeType: text("mime_type").notNull().default("audio/mpeg"),
   data: bytea("data").notNull(),
@@ -136,10 +136,15 @@ export const assistanceRequests = pgTable("assistance_requests", {
   patientId: text("patient_id").references(() => patients.id),
   channel: text("channel").notNull(), // call | whatsapp | web
   message: text("message"),
+  /** The call that raised it (transcript + recording live on its bolna_call_end event). Null for key-press / WhatsApp requests. No FK so a request outlives call housekeeping. */
+  callKey: text("call_key"),
+  /** Emergency phrase heard (lib/emergency.ts). A flag for ordering only; never a clinical judgement. urgentTerms = "|"-joined labels. */
+  urgent: boolean("urgent").notNull().default(false),
+  urgentTerms: text("urgent_terms"),
   status: text("status").notNull().default("open"), // open | resolved
   createdAt: createdAt(),
   resolvedAt: ts("resolved_at"),
-});
+}, (t) => [index("assistance_requests_open_idx").on(t.status, t.urgent, t.createdAt)]);
 
 /**
  * Inbound "Parchi Suno" access log. Never holds a code or caller number: only HMAC hashes (codeHash / callerHash) so
@@ -156,3 +161,21 @@ export const accessEvents = pgTable("access_events", {
   language: text("language"),
   createdAt: createdAt(),
 }, (t) => [index("access_events_code_idx").on(t.codeHash, t.createdAt), index("access_events_caller_idx").on(t.callerHash, t.createdAt), index("access_events_rev_idx").on(t.revisionId)]);
+
+/**
+ * People other than the patient who may receive the patient's prescription on the patient's behalf (parchi-ai-whn).
+ * Registered by the doctor with the patient's consent; a caregiver passes verification only with their number AND the
+ * patient's PIN (lib/access/verify.ts). `patientId` has no FK: a caregiver can be registered before the patient's first
+ * server-side confirmation (patients rows are written at confirm time). Removal is soft (removedAt) so it stays auditable.
+ */
+export const caregivers = pgTable("caregivers", {
+  id: text("id").primaryKey(),
+  patientId: text("patient_id").notNull(),
+  name: text("name").notNull(),
+  relationship: text("relationship").notNull(),
+  phone: text("phone").notNull(),
+  consent: boolean("consent").notNull().default(false),
+  consentAt: ts("consent_at"),
+  createdAt: createdAt(),
+  removedAt: ts("removed_at"),
+}, (t) => [index("caregivers_patient_idx").on(t.patientId)]);

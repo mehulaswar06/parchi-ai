@@ -4,8 +4,10 @@ import { z } from "zod";
 import { audioTokenSecret } from "@/lib/audioToken";
 import { getCallConfig } from "@/lib/calls/config";
 import { isLang } from "@/lib/calls/flow";
+import { isLanguage } from "@/lib/languages";
+import { placeBolnaCall } from "@/lib/calls/bolna";
 import { CallError, placeCall } from "@/lib/calls/twilio";
-import { latestAudioVersion } from "@/lib/db/audio";
+import { getLatestConfirmedRevision, latestAudioVersion } from "@/lib/db/audio";
 import { isDbConfigured } from "@/lib/db/client";
 import { createCall, getStartContext, logEvent, setCallSid, transition } from "@/lib/db/calls";
 import { guard } from "@/lib/rateLimit";
@@ -47,13 +49,24 @@ export async function POST(req: Request) {
     if (to.length === 10) to = `91${to}`;
     if (!cfg.allowed.includes(to)) return fail(403, "not_allowed", "This number is not on the demo allow-list. Only configured test numbers can be called.");
 
-    const lang = isLang(ctx.language) ? ctx.language : "hi";
-    if ((await latestAudioVersion(ctx.currentRevisionId, lang)) === null) return fail(409, "no_audio", "Generate the approved audio for this revision first.");
+    const lang = isLanguage(ctx.language) ? ctx.language : "hi";
+    // The Twilio phone menu only has Hindi/Marathi wording; Kannada and English go through the Bolna agent.
+    if (cfg.provider !== "bolna" && !isLang(lang)) return fail(409, "unsupported_language", "Twilio follow-up calls support Hindi and Marathi only. Use the Bolna call provider for this patient's language.");
+    // Twilio plays pre-generated approved audio; a Bolna agent fetches the approved script itself after the PIN check, so no clip is needed.
+    const bolna = cfg.provider === "bolna";
+    if (!bolna && (await latestAudioVersion(ctx.currentRevisionId, lang)) === null) return fail(409, "no_audio", "Generate the approved audio for this revision first.");
+    if (bolna) { // the script itself is NOT sent at dial time: the agent fetches it from the PIN-gated tool (lib/calls/bolnaTool.ts)
+      const rev = await getLatestConfirmedRevision(parsed.data.prescriptionId);
+      const hasScript = !!((rev?.snapshot as { scripts?: Record<string, { speech?: string }> } | undefined)?.scripts?.[lang]?.speech ?? "").trim();
+      if (!hasScript) return fail(409, "no_script", "This revision has no approved patient script.");
+    }
 
     const key = randomBytes(12).toString("base64url");
     await createCall({ key, prescriptionId: parsed.data.prescriptionId, to, started: { revisionId: ctx.currentRevisionId, language: lang } });
     try {
-      const callSid = await placeCall(to, `${cfg.baseUrl}/api/calls/twiml?k=${encodeURIComponent(key)}`, { statusCallbackUrl: `${cfg.baseUrl}/api/calls/result?k=${encodeURIComponent(key)}` });
+      const callSid = bolna
+        ? await placeBolnaCall(to, { language: lang, call_key: key })
+        : await placeCall(to, `${cfg.baseUrl}/api/calls/twiml?k=${encodeURIComponent(key)}`, { statusCallbackUrl: `${cfg.baseUrl}/api/calls/result?k=${encodeURIComponent(key)}` });
       await setCallSid(key, callSid);
       return NextResponse.json({ ok: true, key }, { headers: { "cache-control": "no-store" } });
     } catch (e) {
@@ -61,9 +74,9 @@ export async function POST(req: Request) {
       await logEvent(key, "failed", { code: e instanceof CallError ? e.code : (e as Error).name }).catch(() => undefined);
       if (e instanceof CallError) { console.warn(`[calls] start failed code=${e.code}`); return fail(e.status, "provider_error", e.message); }
       const name = (e as Error).name;
-      if (name === "TimeoutError" || name === "AbortError") return fail(504, "timeout", "Twilio took too long to respond. Try again.");
+      if (name === "TimeoutError" || name === "AbortError") return fail(504, "timeout", `${cfg.provider === "bolna" ? "Bolna" : "Twilio"} took too long to respond. Try again.`);
       console.warn(`[calls] network failure: ${name}`);
-      return fail(502, "network", "Could not reach Twilio.");
+      return fail(502, "network", `Could not reach ${cfg.provider === "bolna" ? "Bolna" : "Twilio"}.`);
     }
   } catch (e) {
     console.warn(`[calls] start error: ${(e as Error).name}`);

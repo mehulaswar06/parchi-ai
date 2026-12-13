@@ -11,6 +11,8 @@ import { getWhatsAppConfig } from "@/lib/whatsapp/config";
 import { buildMessageText, normalizePhone } from "@/lib/whatsapp/format";
 import { WhatsAppError, sendAudioLink, sendPrescriptionTemplate, sendText } from "@/lib/whatsapp/graph";
 import { sendTwilioMessage } from "@/lib/whatsapp/twilio";
+import { sendPrescriptionButtons } from "@/lib/whatsapp/assistant";
+import { getWebhookConfig } from "@/lib/whatsapp/webhookConfig";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -88,7 +90,10 @@ export async function POST(req: Request) {
         await recordWaEvent({ sid: vsid, type: "wa_voice_sent", revisionId: rev.id, language: lang });
         voiceSent = true;
       }
-      return NextResponse.json({ ok: true, status: "sent", revisionVersion: rev.version, voiceNoteQueued: false, voiceNoteSent: voiceSent }, { headers: noStore });
+      // Real WhatsApp buttons ("taken / help / listen again") instead of typed options in the text.
+      const refSecret = getWebhookConfig().refSecret;
+      if (refSecret) await sendPrescriptionButtons(to, ctx.patient.id, lang, refSecret);
+      return NextResponse.json({ ok: true, status: "sent", revisionVersion: rev.version, voiceNoteQueued: false, voiceNoteSent: voiceSent, buttonsSent: !!refSecret }, { headers: noStore });
     }
     const sid = await sendPrescriptionTemplate({
       to, lang, patient: firstName, doctor: DEMO_DOCTOR.name, date: new Date().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" }),

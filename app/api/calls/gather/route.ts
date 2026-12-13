@@ -4,6 +4,7 @@ import { approvedAudioUrl } from "@/lib/calls/playback";
 import { pinFailures, pinMatchesCall } from "@/lib/calls/pin";
 import { assistanceTwiml, audioMenuTwiml, goodbyeTwiml, languageMenuTwiml, menuRetryTwiml, pinFailedTwiml, pinPromptTwiml, silentHangupTwiml, stepUrl, unavailableTwiml, xml } from "@/lib/calls/twiml";
 import { verifiedTwilioRequest } from "@/lib/calls/verify";
+import { markNeedsAttention } from "@/lib/data/attention";
 import { bumpAttempts, createAssistance, getCallContext, getCallStartedRevision, logEvent, recordPlaybackCompleted, transition } from "@/lib/db/calls";
 
 export const runtime = "nodejs";
@@ -88,6 +89,7 @@ export async function POST(req: Request) {
         return xml(languageMenuTwiml(stepUrl(base, key, "lang", lang), d.retry, lang));
       case "assistance":
         await createAssistance({ prescriptionId: call.prescriptionId, patientId: call.patientId });
+        await markNeedsAttention(call.prescriptionId); // shows on the dashboard / Follow-ups without the call dialog open
         await logEvent(key, "assistance");
         await transition(key, ["confirmed"], "done");
         return xml(assistanceTwiml(lang));

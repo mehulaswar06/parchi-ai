@@ -81,3 +81,24 @@ export function readPatientPickRef(ref: string | null | undefined, secret: strin
   const [patientId, v] = UNB64(m[1]).split("|");
   return patientId && (v === "v" || v === "t") ? { patientId, voice: v === "v" } : null;
 }
+
+/**
+ * Buttons sent with the prescription ("ले ली / मदद चाहिए / दवा सुनें"): a signed reference to the patient and the
+ * action. "TAKEN" applies to that patient's most recent due open dose only; nothing is recorded if no dose is due.
+ */
+export type QuickAction = "TAKEN" | "HELP" | "LISTEN";
+const QUICK: QuickAction[] = ["TAKEN", "HELP", "LISTEN"];
+export function makeQuickRef(patientId: string, action: QuickAction, secret: string): string {
+  const body = B64(`${patientId}|${action}`);
+  return `qa1.${body}.${mac(`quick:${body}`, secret)}`;
+}
+export function readQuickRef(ref: string | null | undefined, secret: string): { patientId: string; action: QuickAction } | null {
+  if (!ref || ref.length > 400) return null;
+  const m = /^qa1\.([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]{32})$/.exec(ref);
+  if (!m) return null;
+  const expected = Buffer.from(mac(`quick:${m[1]}`, secret));
+  const given = Buffer.from(m[2]);
+  if (expected.length !== given.length || !timingSafeEqual(expected, given)) return null;
+  const [patientId, action] = UNB64(m[1]).split("|");
+  return patientId && (QUICK as string[]).includes(action) ? { patientId, action: action as QuickAction } : null;
+}

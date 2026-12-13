@@ -11,7 +11,10 @@ import type { InboundMessage } from "./envelope";
 import { buildMessageText, normalizePhone } from "./format";
 import { WhatsAppError, sendAudioLink, sendReplyButtons, sendText } from "./graph";
 import { processInboundMessage, type ProcessContext, type ProcessOutcome } from "./process";
-import { makePatientPickRef, readPatientPickRef, readReminderRef } from "./security";
+import { makePatientPickRef, makeQuickRef, readPatientPickRef, readQuickRef, readReminderRef, type QuickAction } from "./security";
+import { markNeedsAttention } from "../data/attention";
+import { getDataConfig, getRepositories } from "../data/server";
+import { getDoseContext } from "../db/reminders";
 import { AI_INTENT_SCHEMA, AI_INTENT_SYSTEM, ASSISTANT_INTENTS, ruleIntent, toReplyIntent, type AssistantIntent } from "./understand";
 import { downloadVoiceNote, transcribeVoiceNote } from "./voiceNote";
 
@@ -45,6 +48,8 @@ const R = {
     greetingShared: `नमस्ते! मैं Parchi हूँ, आपके डॉक्टर का दवा सहायक।\n\n• दवा की जानकारी के लिए "दवा" लिखें या voice note भेजें।\n• दवा ले ली हो तो रिमाइंडर के बटन से बताएँ।\n• मदद चाहिए तो "मदद" लिखें।`,
     pickWho: "इस नंबर पर एक से ज़्यादा मरीज़ जुड़े हैं। किसकी दवा की जानकारी चाहिए?",
     useButtons: "इस नंबर पर एक से ज़्यादा मरीज़ जुड़े हैं, इसलिए कृपया दवा के रिमाइंडर के बटन से बताएँ कि दवा ली या नहीं।",
+    quickBody: "क्या आपने दवा ले ली? नीचे दिया बटन दबाएँ।",
+    quick: { TAKEN: "ले ली ✅", HELP: "मदद चाहिए", LISTEN: "दवा सुनें 🔊" },
   },
   mr: {
     greeting: (n: string) => `नमस्कार ${n}! मी Parchi, तुमच्या डॉक्टरांचा औषध सहाय्यक.\n\n• तुमच्या औषधांच्या माहितीसाठी "औषध" लिहा किंवा voice note पाठवा.\n• औषध घेतले असेल तर "घेतले" लिहा, घेतले नसेल तर "घेतले नाही".\n• मदत हवी असल्यास "मदत" लिहा.`,
@@ -63,6 +68,8 @@ const R = {
     greetingShared: `नमस्कार! मी Parchi, तुमच्या डॉक्टरांचा औषध सहाय्यक.\n\n• औषधांच्या माहितीसाठी "औषध" लिहा किंवा voice note पाठवा.\n• औषध घेतले असल्यास स्मरणपत्रातील बटण दाबा.\n• मदत हवी असल्यास "मदत" लिहा.`,
     pickWho: "या नंबरवर एकापेक्षा जास्त रुग्ण जोडलेले आहेत. कोणाच्या औषधांची माहिती हवी आहे?",
     useButtons: "या नंबरवर एकापेक्षा जास्त रुग्ण आहेत, म्हणून कृपया औषधाच्या स्मरणपत्रातील बटण दाबून सांगा.",
+    quickBody: "तुम्ही औषध घेतले का? खालील बटण दाबा.",
+    quick: { TAKEN: "घेतले ✅", HELP: "मदत हवी", LISTEN: "औषध ऐका 🔊" },
   },
 } as const;
 
@@ -82,7 +89,19 @@ async function aiIntent(text: string): Promise<AssistantIntent | null> {
 }
 
 /** The approved prescription: voice note (generated from the approved script if missing) and/or text. */
-async function sendPrescription(to: string, patientId: string, l: Lang, voiceFirst: boolean) {
+/** After the prescription: real WhatsApp buttons (not typed options) for "taken", "help" and "listen again". */
+async function sendQuickActions(to: string, patientId: string, l: Lang, secret: string) {
+  const buttons = (["TAKEN", "HELP", "LISTEN"] as QuickAction[]).map((a) => ({ id: makeQuickRef(patientId, a, secret), title: R[l].quick[a] }));
+  try { await sendReplyButtons(to, R[l].quickBody, buttons); }
+  catch (e) { console.warn(`[parchi:assistant] quick actions failed code=${e instanceof WhatsAppError ? e.code : (e as Error).name}`); }
+}
+
+/** Exported so /api/whatsapp/send can follow the prescription with the same buttons. */
+export async function sendPrescriptionButtons(to: string, patientId: string, language: string | null | undefined, secret: string) {
+  return sendQuickActions(to, patientId, lang(language), secret);
+}
+
+async function sendPrescription(to: string, patientId: string, l: Lang, voiceFirst: boolean, secret?: string) {
   const rx = await latestConfirmedRx(patientId);
   const rev = rx ? await getLatestConfirmedRevision(rx.id) : null;
   const snap = rev?.snapshot as RevisionSnapshot | undefined;
@@ -115,6 +134,22 @@ async function sendPrescription(to: string, patientId: string, l: Lang, voiceFir
     await sendWritten();
     await sendVoice();
   }
+  if (secret) await sendQuickActions(to, patientId, l, secret);
+}
+
+/** The prescription a reminder's dose belongs to (prescription doses first, then scheduled-reminder doses). */
+async function prescriptionOfDose(doseEventId: string): Promise<string | null> {
+  const ctx = await getDoseContext(doseEventId).catch(() => null);
+  if (ctx?.prescriptionId) return ctx.prescriptionId;
+  if (getDataConfig().mode !== "postgres") return null;
+  const ev = await getRepositories().backend.transaction((tx) => tx.getDoseEvent(doseEventId)).catch(() => null);
+  return ev?.prescriptionId ?? null;
+}
+
+/** Help from WhatsApp also shows on the dashboard / Follow-ups (the patient's most recent prescription). */
+async function helpToDashboard(patientId: string) {
+  const rx = await latestConfirmedRx(patientId).catch(() => null);
+  await markNeedsAttention(rx?.id);
 }
 
 /**
@@ -151,7 +186,7 @@ export async function handleConversation(repos: ParchiRepositories, msg: Extract
   switch (intent) {
     case "greeting": await reply(from, patient ? R[l].greeting(firstName(patient.name)) : R[l].greetingShared); break;
     case "prescription":
-      if (patient) await sendPrescription(from, patient.id, l, voice);
+      if (patient) await sendPrescription(from, patient.id, l, voice, ctx.secret);
       else await sendPatientPicker(from, people, l, voice, ctx.secret);
       break;
     case "taken":
@@ -163,7 +198,7 @@ export async function handleConversation(repos: ParchiRepositories, msg: Extract
       await reply(from, recorded ? (intent === "taken" ? R[l].taken : R[l].notTaken) : R[l].noDose);
       break;
     }
-    case "need_help": await recordHelp(people[0].id).catch(() => false); await reply(from, R[l].help); break;
+    case "need_help": await recordHelp(people[0].id).catch(() => false); await helpToDashboard(people[0].id); await reply(from, R[l].help); break;
     case "stop": for (const p of people) await recordOptOut(p.id); await reply(from, R[l].stop); break; // the phone owner opts the whole number out
     case "medical_question": await reply(from, R[l].medical); break;
     default: await reply(from, R[l].other);
@@ -194,12 +229,25 @@ export async function followUpButton(msg: Extract<InboundMessage, { kind: "butto
   const pick = readPatientPickRef(msg.payload, refSecret);
   if (pick) {
     const chosen = people.find((p) => p.id === pick.patientId);
-    if (chosen) await sendPrescription(from, chosen.id, lang(chosen.language), pick.voice);
+    if (chosen) await sendPrescription(from, chosen.id, lang(chosen.language), pick.voice, refSecret);
+    return;
+  }
+  // Buttons sent with the prescription: only for a consented patient registered on this very number.
+  const quick = readQuickRef(msg.payload, refSecret);
+  if (quick) {
+    const who = people.find((p) => p.id === quick.patientId);
+    if (!who) return;
+    const ql = lang(who.language);
+    if (quick.action === "LISTEN") { await sendPrescription(from, who.id, ql, true); return; }
+    if (quick.action === "HELP") { await recordHelp(who.id).catch(() => false); await helpToDashboard(who.id); await reply(from, R[ql].help); return; }
+    const recorded = await recordLatestDueDose(who.id, "taken").catch(() => false);
+    await reply(from, recorded ? R[ql].taken : R[ql].noDose);
     return;
   }
   const ref = readReminderRef(msg.payload, refSecret);
   if (!ref) return;
   const ack = ref.intent === "TAKEN" ? R[l].taken : ref.intent === "NOT_YET" ? R[l].notTaken : R[l].help;
+  if (ref.intent === "NEED_HELP") await markNeedsAttention(await prescriptionOfDose(ref.doseEventId));
   if (outcome.processingStatus === "response_recorded") { await reply(from, ack); return; }
   if (outcome.processingStatus === "rejected_invalid_reference") {
     const r = await recordWhatsAppDoseResponse(ref.doseEventId, ref.intent === "TAKEN" ? "taken" : ref.intent === "NOT_YET" ? "not_taken" : "help", from).catch(() => ({ recorded: false }));

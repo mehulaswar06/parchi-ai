@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { buildMessageText, classifyReply, eventTypeForStatus, normalizePhone, phoneTail, summarizeDelivery } from "../lib/whatsapp/format";
 import { buildReminderMessage, formatReminderTime } from "../lib/whatsapp/reminderMessage";
-import { makePatientPickRef, readPatientPickRef, readReminderRef } from "../lib/whatsapp/security";
+import { makePatientPickRef, makeQuickRef, readPatientPickRef, readQuickRef, readReminderRef } from "../lib/whatsapp/security";
 import { ruleIntent, toReplyIntent } from "../lib/whatsapp/understand";
 import { extractEvents } from "../lib/whatsapp/envelope";
 
@@ -77,5 +77,19 @@ assert.deepEqual(summarizeDelivery(ev(["v", "wa_voice_sent"], ["b", "wa_sent"], 
   assert.equal(readPatientPickRef(ref, "z".repeat(40)), null);
   assert.equal(readPatientPickRef(ref.replace("pp1.", "pp1.A"), sec), null);
   assert.equal(readReminderRef(ref, sec), null, "a picker ref is never a dose reference");
+}
+
+// Buttons sent with the prescription (taken / help / listen): signed per patient + action; never a dose or picker ref.
+{
+  const sec = "q".repeat(40);
+  for (const a of ["TAKEN", "HELP", "LISTEN"] as const) {
+    const ref = makeQuickRef("p-vedant", a, sec);
+    assert.ok(ref.length <= 256);
+    assert.deepEqual(readQuickRef(ref, sec), { patientId: "p-vedant", action: a });
+    assert.equal(readQuickRef(ref, "w".repeat(40)), null);
+    assert.equal(readReminderRef(ref, sec), null); assert.equal(readPatientPickRef(ref, sec), null);
+  }
+  assert.equal(readQuickRef(makeQuickRef("p1", "TAKEN", sec).replace("qa1.", "qa1.x"), sec), null);
+  assert.equal(readQuickRef(makePatientPickRef("p1", true, sec), sec), null);
 }
 console.log("whatsapp-check: ok");

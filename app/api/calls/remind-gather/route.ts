@@ -4,6 +4,7 @@ import { decideReminder, reminderAckText, reminderAckTwiml, reminderPromptTwiml,
 import { goodbyeTwiml, silentHangupTwiml, unavailableTwiml, xml } from "@/lib/calls/twiml";
 import { verifiedTwilioRequest } from "@/lib/calls/verify";
 import { bumpAttempts, getCallContext, logEvent, transition } from "@/lib/db/calls";
+import { markNeedsAttention } from "@/lib/data/attention";
 import { getApprovedDoseText, getReminderDoseId, markDoseNoResponse, recordDoseResponse } from "@/lib/db/reminders";
 
 export const runtime = "nodejs";
@@ -55,6 +56,7 @@ export async function POST(req: Request) {
       case "report": {
         if (!(await transition(key, ["confirmed"], "done"))) return xml(silentHangupTwiml()); // duplicate webhook
         const written = await recordDoseResponse(key, doseId, d.outcome, { patientId: call.patientId, prescriptionId: call.prescriptionId });
+        if (written && d.outcome === "help") await markNeedsAttention(call.prescriptionId);
         if (!written) { await logEvent(key, "dose_unavailable"); return xml(unavailableTwiml()); }
         return xml(reminderAckTwiml(reminderAckText(lang, d.outcome)));
       }

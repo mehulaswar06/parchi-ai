@@ -13,8 +13,8 @@ export function normalizePhone(raw: string): string {
 export const phoneTail = (raw: string) => raw.replace(/\D/g, "").slice(-10);
 
 const FOOTER: Record<WaLang, string> = {
-  hi: "जवाब दें: \"ले ली\" (या 1) = दवा ले ली, \"मदद\" (या 2) = मदद चाहिए, \"दवा\" = जानकारी दोबारा, STOP = संदेश बंद करें। आप voice note भी भेज सकते हैं।",
-  mr: "उत्तर द्या: \"घेतले\" (किंवा 1) = औषध घेतले, \"मदत\" (किंवा 2) = मदत हवी, \"औषध\" = माहिती पुन्हा, STOP = संदेश बंद करा. तुम्ही voice note पण पाठवू शकता.",
+  hi: "कोई सवाल हो तो लिखकर या voice note से पूछें। संदेश बंद करने के लिए STOP लिखें।",
+  mr: "काही प्रश्न असल्यास लिहून किंवा voice note ने विचारा. संदेश बंद करण्यासाठी STOP लिहा.",
 };
 
 /** Message text from the STORED revision script lines only (never diagnosis; the script has none). */

@@ -2,6 +2,7 @@ import "server-only";
 import { accessCodeSecret, hashAccessCode } from "@/lib/confirm";
 import { audioTokenSecret, signAudioToken } from "@/lib/audioToken";
 import { getCallConfig } from "@/lib/calls/config";
+import { markNeedsAttention } from "@/lib/data/attention";
 import { xml } from "@/lib/calls/twiml";
 import { verifiedTwilioRequest } from "@/lib/calls/verify";
 import { latestAudioVersion } from "@/lib/db/audio";
@@ -87,6 +88,7 @@ export async function handleInbound(req: Request): Promise<Response> {
       if (digits === "2") {
         const row = await lookupCode(grant.h);
         await createCallAssistance({ prescriptionId: row?.prescriptionId ?? null, patientId: row?.patientId ?? null });
+        await markNeedsAttention(row?.prescriptionId);
         await ev("help_requested", { codeHash: grant.h, revisionId: row?.revisionId, language: lg });
         return xml(endTwiml("help", lg ?? "hi"));
       }

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { shapeCalls } from "../lib/activity";
 import { validTwilioSignature } from "../lib/whatsapp/twilio";
+import { isPatientId } from "../lib/db/patientCodes";
 
 // Call activity shaping and Twilio signature checks. The ElevenLabs conversational AI tests are commented out
 // below, together with the integration itself (disabled 2026-12-13, product decision).
@@ -28,6 +29,9 @@ assert.equal(views[0].concernSummary, "Patient asked for a callback");
   assert.equal(validTwilioSignature(url, new URLSearchParams({ CallSid: "CA1", From: "+15550000000", Digits: "2" }), sign(url), token), false);
   assert.equal(validTwilioSignature(url, params, null, token), false);
 }
+// Patient call codes: only plain generated ids reach the database.
+for (const ok of ["p_abc123", "p-x9_Y", "rx-livecall-1"]) assert.equal(isPatientId(ok), true, ok);
+for (const bad of ["", "a b", "p_1;drop", "x".repeat(81), null, 42]) assert.equal(isPatientId(bad), false, String(bad));
 console.log("CONVERSATION CHECKS PASSED (conversational AI disabled; activity + Twilio signature checks)");
 }
 void main().catch((error) => { console.error(error); process.exitCode = 1; });

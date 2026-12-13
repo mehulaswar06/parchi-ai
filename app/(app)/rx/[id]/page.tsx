@@ -1,5 +1,6 @@
 "use client";
 
+import { PatientCode } from "@/components/PatientCode";
 import { useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -50,11 +51,9 @@ export default function PrescriptionPage() {
       ) : (
         <>
           {issued && issued.rxId === rx.id && (
-            <Card className="border-teal-900/20 bg-teal-50 p-5" role="status">
-              <p className="text-xs font-semibold uppercase tracking-wide text-teal-900">Patient access code (revision {issued.version}) · shown once</p>
-              <p className="my-2 font-mono text-4xl font-bold tracking-[0.3em] text-teal-950">{issued.code}</p>
-              <p className="text-sm text-teal-900">Give this to the patient. Valid until {fmtDateTime(issued.expiresAt)}. It cannot be shown again; confirming a new revision revokes it.</p>
-              <Button variant="secondary" className="mt-3 px-3 py-1.5 text-xs" onClick={() => setIssued(null)}>I have noted it — hide</Button>
+            <Card className="border-teal-900/20 bg-teal-50 p-5">
+              <PatientCode patientId={rx.patientId} size="lg" />
+              <Button variant="secondary" className="mt-3 px-3 py-1.5 text-xs" onClick={() => setIssued(null)}>Done</Button>
             </Card>
           )}
           {issueNote && !issued && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Confirmed locally only: {issueNote} No access code was issued.</p>}

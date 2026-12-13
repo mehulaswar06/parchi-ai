@@ -1,20 +1,19 @@
 import "server-only";
 import { and, eq, sql } from "drizzle-orm";
-import { accessCodeSecret, hashAccessCode } from "../confirm";
+import { getStartContext } from "../db/calls";
 import { getDb } from "../db/client";
-import { lookupCode } from "../db/inbound";
+import { patientCodeMatches } from "../db/patientCodes";
 import { callEvents } from "../db/schema";
-import { codeStatus } from "../inbound/flow";
 
 /**
- * True only if `pin` is the active (unexpired, unrevoked) access code of this call's own approved revision, and that
- * revision is still the prescription's current one. The PIN is compared by keyed hash and never stored or logged.
+ * True only if `pin` is the patient's permanent call code (shown on their profile) AND the prescription is still
+ * confirmed with the same current approved revision the call started with. The code is never logged.
  */
 export async function pinMatchesCall(prescriptionId: string, startedRevisionId: string | null, pin: string | null): Promise<boolean> {
-  const secret = accessCodeSecret();
-  if (!secret || !startedRevisionId || !pin || !/^\d{6}$/.test(pin)) return false;
-  const row = await lookupCode(hashAccessCode(pin, secret));
-  return !!row && row.current && row.prescriptionId === prescriptionId && row.revisionId === startedRevisionId && codeStatus(row) === "ok";
+  if (!startedRevisionId || !pin || !/^\d{6}$/.test(pin)) return false;
+  const ctx = await getStartContext(prescriptionId);
+  if (!ctx || ctx.status !== "confirmed" || ctx.currentRevisionId !== startedRevisionId) return false;
+  return patientCodeMatches(ctx.patientId, pin);
 }
 
 /** PIN events already logged for one call: wrong full codes ("pin_failed") or incomplete entries ("pin_incomplete"). */

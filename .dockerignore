@@ -1,6 +1,9 @@
 node_modules
 .next
 .git
+.beads
+.dolt
+docs
 .github
 .env
 .env.*
@@ -19,6 +22,8 @@ logs
 *.wav
 *.webm
 *.aiff
+# ...except the pre-generated ElevenLabs call prompts the IVR plays (no patient data).
+!public/call-prompts/*.mp3
 recordings
 tmp
 coverage

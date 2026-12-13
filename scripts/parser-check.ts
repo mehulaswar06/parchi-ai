@@ -50,7 +50,8 @@ console.log("ALL PARSER CHECKS PASSED");
 // Real scribe_v2_medical output for the synthetic sample (Devanagari + Latin). Must not fabricate or drop text.
 const deva = parseTranscript("बुखार तीन दिन से throat infection paracetamol 650 दिन में तीन बार खाने के बाद पांच दिन azithromycin 500 एक बार रोज तीन दिन");
 const dd = toSchemaDraft(deva.draft);
-assert.deepEqual(dd.medicines.map((m) => [m.name, m.strength, m.dose, m.frequency, m.duration_days]), [["Paracetamol", "650 mg", null, null, null], ["Azithromycin", "500 mg", null, null, null]]);
+// Round 3: Devanagari frequency / duration / meal-timing phrases are now read offline (fixed list). Dose was not dictated -> null.
+assert.deepEqual(dd.medicines.map((m) => [m.name, m.strength, m.dose, m.frequency, m.timing, m.duration_days]), [["Paracetamol", "650 mg", null, "Three times a day (TDS)", "After food", 5], ["Azithromycin", "500 mg", null, "Once a day (OD)", null, 3]]);
 assert.ok(dd.diagnosis?.includes("बुखार") || deva.unplaced.some((u) => u.includes("बुखार")), "pre-medicine text must not be dropped");
 assert.ok(deva.notes.some((n) => n.includes("Devanagari")));
 console.log("DEVANAGARI CHECKS PASSED");
@@ -58,7 +59,8 @@ console.log("DEVANAGARI CHECKS PASSED");
 // ---------- Gemini extraction post-processing (fixtures shaped like Gemini output; no network) ----------
 import { fromExtraction, ExtractionSchema } from "../lib/ai/extraction";
 const base = { complaints: null, diagnosis: null, medicines: [], advice: [], follow_up_days: null, unplaced: [], ignored_background: [], detected_languages: ["hi"] };
-const med = (o: object) => ({ name: null, name_as_spoken: null, strength: null, dose: null, frequency: null, timing: null, duration_days: null, source_text: "", uncertain_fields: [], ...o });
+// Round 3 extraction shape: dose and duration are captured as separate structured fields.
+const med = (o: object) => ({ name: null, name_as_spoken: null, strength: null, strength_value: null, strength_unit: null, dosage_form: null, units_per_dose: null, unit_type: null, dose_pattern: null, frequency: null, as_needed: false, timing: null, duration_value: null, duration_unit: null, route: null, source_text: "", uncertain_fields: [], ...o });
 
 // TEST A (Devanagari) — catalog unit with note, dose/duration stay blockers, nothing inferred.
 const tA = "बुखार है तीन दिन से पैरासिटामोल 650 दिन में तीन बार";
@@ -77,14 +79,14 @@ assert.ok(iA.some((i) => i.field === "dose") && iA.some((i) => i.field === "dura
 // TEST D — unknown medicine kept, flagged, never substituted.
 const gD = fromExtraction({ ...base, medicines: [med({ name: "Xylomax", name_as_spoken: "Xylomax", strength: "200 mg", source_text: "Xylomax 200 mg" })] }, "Xylomax 200 mg ek goli roz", "fixture");
 assert.equal(gD.draft.medicines[0].name, "Xylomax"); assert.equal(gD.draft.medicines[0].catalogId, null);
-assert.ok(blockers(validateDraft({ ...gD, acknowledged: [], parser: "ai" })).some((i) => i.message.includes("not in the demo catalog")));
+assert.ok(blockers(validateDraft({ ...gD, acknowledged: [], parser: "ai" })).some((i) => i.message.includes("not in the Parchi catalogue")));
 
 // Spelling substitution by the model must require doctor acceptance.
 const gS = fromExtraction({ ...base, medicines: [med({ name: "Azithromycin", name_as_spoken: "Azitromycin", strength: "500 mg", source_text: "Azitromycin 500 mg" })] }, "Azitromycin 500 mg roz", "fixture");
 assert.ok(gS.draft.medicines[0].clarify.some((c) => c.field === "name"));
 
 // Non-standard frequency / uncertain fields become blockers; invalid shapes are rejected.
-const gU = fromExtraction({ ...base, medicines: [med({ name: "Paracetamol", name_as_spoken: "Paracetamol", strength: "500 mg", frequency: "every 6 hours", uncertain_fields: ["duration_days"], duration_days: 3, source_text: "Paracetamol 500 mg" })] }, "Paracetamol 500 mg har chhe ghante", "fixture");
+const gU = fromExtraction({ ...base, medicines: [med({ name: "Paracetamol", name_as_spoken: "Paracetamol", strength: "500 mg", frequency: "every 6 hours", uncertain_fields: ["duration_days"], duration_value: 3, duration_unit: "days", source_text: "Paracetamol 500 mg" })] }, "Paracetamol 500 mg har chhe ghante", "fixture");
 assert.equal(gU.draft.medicines[0].frequency, null);
 assert.ok(gU.draft.medicines[0].clarify.some((c) => c.field === "frequency") && gU.draft.medicines[0].clarify.some((c) => c.field === "duration_days"));
 assert.equal(ExtractionSchema.safeParse({ ...base, medicines: [{ name: "X" }] }).success, false);
@@ -137,6 +139,10 @@ assert.ok(hiTxt.includes("पैरासिटामोल छह सौ पच
 assert.ok(hiTxt.includes("एज़िथ्रोमाइसिन पाँच सौ मिलीग्राम, एक गोली, दिन में एक बार, तीन दिन तक")); // no timing invented
 assert.ok(!/\d/.test(hiTxt.replace(/Garam paani se gargle\./, "")), "all numbers spoken as words");
 assert.ok(!/(bukhar|fever|infection|बुखार)/i.test(hiTxt), "no diagnosis/indication added to patient audio");
+// Greeting: full name (demo marker removed), medicine count in words, no "sample/demo" wording.
+assert.ok(hiTxt.startsWith(`नमस्ते Asha Kumari जी। आपके डॉक्टर ने आपके लिए ${numberToWords(sd.medicines.length, "hi")} दवाइयाँ लिखी हैं।`), hiTxt.slice(0, 80));
+assert.ok(!/(नमूना|नमुना|डेमो|demo|sample|synthetic)/i.test(hiTxt));
 const mrTxt = scriptToSpeech(buildPatientScript(sd, { name: "Asha" }, "mr", { spoken: true }));
 assert.ok(mrTxt.includes("सहाशे पन्नास मिलीग्रॅम") && mrTxt.includes("पाच दिवसांनी"));
+assert.ok(mrTxt.startsWith("नमस्कार Asha. तुमच्या डॉक्टरांनी") && !/(नमुना|डेमो)/.test(mrTxt));
 console.log("SPOKEN SCRIPT CHECKS PASSED");

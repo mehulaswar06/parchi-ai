@@ -10,9 +10,13 @@ export interface Patient {
   sex: Sex;
   language: Language;
   phone: string;
+  /** Recording consent from the latest encounter (spec: recordingConsent). */
   consent: boolean;
+  /** Consent to receive follow-up communication (spec: communicationConsent). Nothing is sent in this prototype. */
+  communicationConsent?: boolean;
   seeded?: boolean;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface Clarification {
@@ -29,6 +33,23 @@ export interface DraftMedicine extends Medicine {
   spoken: string; // literal source segment
   clarify: Clarification[];
   notes: string[];
+  /** Dosage form. Its provenance is in `dosageFormSource`; a catalogue proposal is never a confirmed fact by itself. */
+  dosageForm?: string | null;
+  dosageFormSource?: "explicitly_dictated" | "verified_catalogue_inference" | "doctor_selected" | "unresolved";
+  /** Only when dictated ("muh se", "orally"). Never inferred. */
+  route?: string | null;
+  /** Catalogue matching state. Candidates are recomputed deterministically from the registry; only decisions are stored. */
+  match?: MedicineMatchDecision;
+}
+
+export interface MedicineMatchDecision {
+  /** The name exactly as first dictated / transcribed — preserved even after the doctor corrects the name. */
+  spokenName: string;
+  /** Candidate key in effect ("brand:dolo-650", "med:paracetamol") — an exact automatic match or the doctor's choice. */
+  selected: string | null;
+  decision: "pending" | "confirmed" | "rejected";
+  /** Candidate keys the doctor rejected; never suggested again for this line. */
+  rejected: string[];
 }
 
 export interface DraftState {
@@ -54,6 +75,8 @@ export interface Confirmation {
   doctorLabel: string;
   at: string;
   fingerprint: string;
+  /** Approved revision number (immutable snapshot in PrescriptionRevision). Absent on pre-Round-3 data. */
+  revision?: number;
 }
 
 export type RxStatus = "draft" | "confirmed";
@@ -80,10 +103,15 @@ export interface Prescription {
   confirmation: Confirmation | null;
   followUp: { status: FollowUpStatus; at: string | null };
   reconfirmRequired?: boolean;
+  /** Highest approved revision number (0 / absent = never confirmed). */
+  revision?: number;
+  /** Soft-deleted ("Discard"). Approved revisions are retained. */
+  discardedAt?: string;
   seeded?: boolean;
 }
 
 export const DEMO_DOCTOR = {
+  id: "demo-doctor",
   name: "Dr. Demo Sharma (Synthetic)",
   label: "Demo doctor identity · Reg. No. DEMO-0000 · not a real registration",
   clinic: "Demo Primary Health Centre",

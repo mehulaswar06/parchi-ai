@@ -21,16 +21,11 @@ service-account*.json
 gcloud-*.json
 .npmrc
 
-# logs, temporary recordings & generated audio
+# logs & temporary recordings (audio files themselves are allowed, e.g. public/call-prompts; keep real recordings in recordings/ or tmp/)
 *.log
 logs/
 npm-debug.log*
 yarn-error.log*
-*.mp3
-*.m4a
-*.wav
-*.webm
-*.aiff
 recordings/
 tmp/
 
@@ -40,3 +35,12 @@ tmp/
 .idea/
 .claude/
 .vercel/
+
+# Beads / Dolt files (added by bd init)
+.dolt/
+*.db
+.beads-credential-key
+
+# Beads / Dolt files (added by bd init)
+.beads/proxieddb/
+*.gate.lock*

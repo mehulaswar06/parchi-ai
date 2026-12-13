@@ -85,7 +85,8 @@ export async function generatePatientAudio(rx: Prescription, patient: Pick<Patie
   const existing = await getPatientAudio(rx, lang);
   if (existing) return { audio: existing, reused: true };
 
-  const firstName = patient.name.replace(/\s*\(synthetic\)\s*/i, " ").trim().split(" ")[0] || "Patient";
+  // Full name (demo marker removed): the script greets the patient by name, after the call's PIN step.
+  const firstName = patient.name.replace(/\s*\(synthetic\)\s*/i, " ").replace(/\s+/g, " ").trim().slice(0, 60) || "Patient";
   const res = await fetch("/api/voice/synthesize", {
     method: "POST",
     headers: { "content-type": "application/json" },

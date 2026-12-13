@@ -1,11 +1,12 @@
 "use client";
 
 import type { Patient, Prescription } from "./types";
+import { calculateQuantity } from "./medicines/quantity";
 import { DEMO_DOCTOR } from "./types";
 
 /** jsPDF core fonts are WinAnsi only — keep PDF text ASCII-safe. */
 const safe = (s: string | null | undefined) =>
-  (s ?? "-").replace(/½/g, "1/2").replace(/·/g, "|").replace(/[—–]/g, "-").replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/[^\x20-\x7E]/g, "?");
+  (s ?? "-").replace(/(\d)([½¼¾])/g, "$1 $2").replace(/½/g, "1/2").replace(/¼/g, "1/4").replace(/¾/g, "3/4").replace(/·/g, "|").replace(/[—–]/g, "-").replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/[^\x20-\x7E]/g, "?");
 
 export async function buildPrescriptionPdf(rx: Prescription, patient: Patient): Promise<Blob> {
   const { jsPDF } = await import("jspdf");
@@ -74,7 +75,7 @@ export async function buildPrescriptionPdf(rx: Prescription, patient: Patient): 
   doc.text("Rx", M, y);
   y += 5;
   const cols = [
-    { h: "Medicine", w: 34 }, { h: "Strength", w: 18 }, { h: "Dose", w: 16 }, { h: "Frequency", w: 30 }, { h: "Food", w: 20 }, { h: "Days", w: 10 },
+    { h: "Medicine", w: 30 }, { h: "Strength", w: 16 }, { h: "Dose", w: 14 }, { h: "Frequency", w: 28 }, { h: "Food", w: 18 }, { h: "Days", w: 9 }, { h: "Total", w: 13 },
   ];
   doc.setFillColor(236, 253, 245);
   doc.rect(M, y - 3.5, W - 2 * M, 6, "F");
@@ -87,7 +88,9 @@ export async function buildPrescriptionPdf(rx: Prescription, patient: Patient): 
   doc.setFont("helvetica", "normal");
   doc.setTextColor(30, 41, 59);
   rx.draft.medicines.forEach((m, i) => {
-    const cells = [`${i + 1}. ${safe(m.name)}`, safe(m.strength), safe(m.dose), safe(m.frequency), safe(m.timing ?? "Not specified"), m.duration_days ? String(m.duration_days) : "-"];
+    const q = calculateQuantity(m);
+    const total = q.status === "calculated" ? safe(q.totalLabel) : "-";
+    const cells = [`${i + 1}. ${safe(m.name)}`, safe(m.strength), safe(m.dose), safe(m.frequency), safe(m.timing ?? "Not specified"), m.duration_days ? String(m.duration_days) : "-", total];
     const wrapped = cells.map((c, j) => doc.splitTextToSize(c, cols[j].w - 2) as string[]);
     const rows = Math.max(...wrapped.map((w) => w.length));
     x = M + 1;

@@ -2,14 +2,16 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BellRing, LayoutDashboard, PlusCircle, ShieldAlert, Users } from "lucide-react";
+import { Activity, BellRing, LayoutDashboard, PlusCircle, ShieldAlert, Users } from "lucide-react";
 import type { ReactNode } from "react";
+import { DataGate, DataModeBar } from "./DataMode";
 
 const NAV = [
   { href: "/dashboard", label: "Dashboard", short: "Home", icon: LayoutDashboard },
   { href: "/new", label: "New Prescription", short: "New", icon: PlusCircle },
   { href: "/patients", label: "Patients", short: "Patients", icon: Users },
   { href: "/followups", label: "Follow-ups", short: "Follow-ups", icon: BellRing },
+  { href: "/activity", label: "Activity", short: "Activity", icon: Activity },
 ];
 
 export function Logo() {
@@ -63,14 +65,15 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:py-8">{children}</main>
+      <DataModeBar />
+      <main className="mx-auto max-w-7xl px-4 py-6 sm:py-8"><DataGate>{children}</DataGate></main>
 
       <footer className="no-print mx-auto hidden max-w-7xl px-4 pb-8 text-xs text-muted md:block">
-        Parchi prototype · synthetic patients only · no messages or calls are ever sent · no raw audio is stored.
+        Parchi prototype · synthetic patients only · no messages or calls are ever sent · no raw audio is stored or uploaded.
       </footer>
 
       {/* Mobile bottom navigation */}
-      <nav className="no-print fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t border-line bg-white/95 backdrop-blur md:hidden" aria-label="Main mobile">
+      <nav className="no-print fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-line bg-white/95 backdrop-blur md:hidden" aria-label="Main mobile">
         {NAV.map(({ href, short, icon: Icon }) => (
           <Link key={href} href={href} className={`flex flex-col items-center gap-0.5 py-2.5 text-[11px] font-medium ${active(href) ? "text-emerald-700" : "text-muted"}`}>
             <Icon className={`h-5 w-5 ${active(href) ? "stroke-[2.4]" : ""}`} aria-hidden />

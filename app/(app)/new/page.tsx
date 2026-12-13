@@ -152,7 +152,7 @@ function NewPrescription() {
       setAiError(null);
       const patient = actions.savePatient({
         id: selected === "new" ? undefined : selected,
-        name: form.name.trim(), age: Number(form.age), sex: form.sex, language: form.language, phone: form.phone.trim(), consent,
+        name: form.name.trim(), age: Number(form.age), sex: form.sex, language: form.language, phone: form.phone.trim(), consent, communicationConsent: form.communicationConsent,
       });
       const rx = actions.createPrescription({
         patientId: patient.id, source, parser, extraction,

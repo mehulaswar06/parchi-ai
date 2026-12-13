@@ -152,6 +152,25 @@ async function contract(label: string, mk: () => StorageBackend) {
   const stored = JSON.stringify(await backend.listChannelEvents());
   for (const s of ["Dawai le li", "Doctor se baat", "9000000071", "919000000071"]) assert.ok(!stored.includes(s), `stored event contains ${s}`);
   ok(`[${label}] stored webhook events contain no message text or phone numbers`);
+
+  // assistant hook: typed messages and voice notes are handed to `converse` AFTER the 200; buttons are recorded first, then acknowledged
+  {
+    const seen: string[] = []; const deferred: (() => Promise<unknown>)[] = [];
+    const hooked = {
+      ...deps,
+      converse: async (m: { kind: string; id: string }) => { seen.push(`${m.kind}:${m.id}`); },
+      afterButton: async (m: { id: string }, o: { processingStatus: string }) => { seen.push(`button:${m.id}:${o.processingStatus}`); },
+      defer: (t: () => Promise<unknown>) => { deferred.push(t); },
+    };
+    const voice = { id: "wamid.SYN.AU1", from: WA_A, timestamp: "1797300000", type: "audio", audio: { id: "media-voice-1", mime_type: "audio/ogg; codecs=opus", voice: true } };
+    const hb = env([textMsg("wamid.SYN.CV1", WA_A, "dawa"), voice, btnMsg("wamid.SYN.CV2", WA_A, "TAKEN")]);
+    const hr = await handleNotification(new Uint8Array(Buffer.from(hb)), sign(hb), hooked as never);
+    assert.equal(hr.status, 200); assert.equal(JSON.parse(hr.body).results.deferred, 3);
+    assert.deepEqual(seen, [], "nothing conversational runs before the response");
+    for (const t of deferred) await t();
+    assert.deepEqual(seen, ["text:wamid.SYN.CV1", "audio:wamid.SYN.AU1", "button:wamid.SYN.CV2:rejected_invalid_reference"]);
+    ok(`[${label}] assistant hook: text and voice note deferred to the assistant; button recorded, then acknowledged`);
+  }
   return backend;
 }
 

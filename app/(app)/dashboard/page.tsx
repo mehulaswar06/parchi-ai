@@ -114,9 +114,7 @@ export default function Dashboard() {
           <Card className="p-4 text-sm text-muted">
             <p className="font-semibold text-teal-950">Sample patients</p>
             <p className="mt-1">
-              {data.mode === "cloud"
-                ? "Saved in the shared clinic workspace, visible to everyone signed in. Reset brings back the 3 sample patients for everyone."
-                : "Saved in this browser only. Reset brings back the 3 sample patients."}
+              Saved in the shared clinic workspace: the same data on every device. Reset brings back the 3 sample patients for everyone.
             </p>
             <Button variant="ghost" className="mt-2 -ml-2 px-2 py-1 text-xs" onClick={() => actions.resetDemo()}>
               <RotateCcw className="h-3.5 w-3.5" /> Reset sample data

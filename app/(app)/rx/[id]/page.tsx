@@ -1,5 +1,6 @@
 "use client";
 
+import { PatientCode } from "@/components/PatientCode";
 import { useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -51,10 +52,8 @@ export default function PrescriptionPage() {
         <>
           {issued && issued.rxId === rx.id && (
             <Card className="border-teal-900/20 bg-teal-50 p-5" role="status">
-              <p className="text-xs font-semibold uppercase tracking-wide text-teal-900">Patient’s 6-digit PIN (revision {issued.version}) · shown only once</p>
-              <p className="my-2 font-mono text-4xl font-bold tracking-[0.3em] text-teal-950">{issued.code}</p>
-              <p className="text-sm text-teal-900">Give this PIN to the patient. They enter it on the call to hear their instructions. Valid until {fmtDateTime(issued.expiresAt)}. It won&apos;t be shown again, and approving a new revision cancels it.</p>
-              <Button variant="secondary" className="mt-3 px-3 py-1.5 text-xs" onClick={() => setIssued(null)}>I’ve noted it down</Button>
+              <PatientCode patientId={rx.patientId} size="lg" />
+              <Button variant="secondary" className="mt-3 px-3 py-1.5 text-xs" onClick={() => setIssued(null)}>Done</Button>
             </Card>
           )}
           {issueNote && !issued && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">Approved on this device only: {issueNote} No PIN was issued.</p>}

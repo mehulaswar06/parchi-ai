@@ -11,8 +11,9 @@ import type { Rejection } from "./approval";
 /**
  * Data-mode configuration (server-only). Modes are explicit:
  *  - "local"     (default, keyless): data lives only in the browser's localStorage. Nothing is sent here.
- *  - "postgres"  : canonical records in Postgres, behind an access-code session. Synthetic demo environment only.
- * A postgres request with missing settings is reported as misconfigured and the app stays in local mode.
+ *  - "postgres"  : canonical records in Postgres. Synthetic demo environment only. No access code or session
+ *                  (product decision, 2026-12-13): every page reads and writes the one shared database.
+ * A postgres request with missing settings is reported as misconfigured; the app then shows an error, never browser data.
  */
 export function getDataConfig() {
   const requested = process.env.PARCHI_DATA_MODE?.trim() === "postgres" ? "postgres" : "local";
@@ -22,7 +23,6 @@ export function getDataConfig() {
   const problems: string[] = [];
   if (requested === "postgres") {
     if (!isDbConfigured()) problems.push("POSTGRES_DB_URL is not set");
-    if (accessCode.length < 8) problems.push("PARCHI_DEMO_ACCESS_CODE must be at least 8 characters");
     if (sessionSecret.length < 32) problems.push("PARCHI_SESSION_SECRET must be at least 32 characters");
     // Only clearly synthetic namespaces may be used by this prototype.
     if (!/^(demo|test)-[a-z0-9-]{1,40}$/.test(environment)) problems.push("PARCHI_DATA_ENV must start with demo- or test-");
@@ -39,73 +39,19 @@ export function getRepositories(): ParchiRepositories {
   return repos;
 }
 
-// ---------------------------------------------------------------- session (signed, httpOnly cookie)
-
-export const SESSION_COOKIE = "parchi_data_session";
-const SESSION_TTL_S = 12 * 3600;
-
-const sign = (payload: string, secret: string) => createHmac("sha256", secret).update(payload).digest("base64url");
-const safeEq = (a: string, b: string) => {
-  const x = Buffer.from(a), y = Buffer.from(b);
-  return x.length === y.length && timingSafeEqual(x, y);
-};
-
-export function checkAccessCode(code: string): boolean {
-  const { accessCode } = getDataConfig();
-  // Compare HMACs so the comparison is constant-time regardless of input length.
-  return !!accessCode && safeEq(sign(code, "parchi-code"), sign(accessCode, "parchi-code"));
-}
-
-export function issueSession(res: NextResponse, req: Request) {
-  const { sessionSecret, environment } = getDataConfig();
-  const exp = Math.floor(Date.now() / 1000) + SESSION_TTL_S;
-  const payload = `${environment}.${exp}`;
-  res.cookies.set(SESSION_COOKIE, `${payload}.${sign(payload, sessionSecret)}`, {
-    httpOnly: true, sameSite: "strict", path: "/api/data", maxAge: SESSION_TTL_S, secure: isHttps(req),
-  });
-}
-
-export function clearSession(res: NextResponse, req: Request) {
-  res.cookies.set(SESSION_COOKIE, "", { httpOnly: true, sameSite: "strict", path: "/api/data", maxAge: 0, secure: isHttps(req) });
-}
-
-export function hasSession(req: Request): boolean {
-  const { sessionSecret, environment } = getDataConfig();
-  const raw = cookieValue(req, SESSION_COOKIE);
-  if (!raw || !sessionSecret) return false;
-  const i = raw.lastIndexOf(".");
-  if (i < 0) return false;
-  const payload = raw.slice(0, i), mac = raw.slice(i + 1);
-  if (!safeEq(mac, sign(payload, sessionSecret))) return false;
-  const [env, exp] = [payload.slice(0, payload.lastIndexOf(".")), Number(payload.slice(payload.lastIndexOf(".") + 1))];
-  return env === environment && Number.isFinite(exp) && exp > Date.now() / 1000;
-}
-
-function cookieValue(req: Request, name: string) {
-  const header = req.headers.get("cookie") ?? "";
-  for (const part of header.split(";")) {
-    const [k, ...v] = part.trim().split("=");
-    if (k === name) return decodeURIComponent(v.join("="));
-  }
-  return null;
-}
-
-const isHttps = (req: Request) => req.headers.get("x-forwarded-proto") === "https" || new URL(req.url).protocol === "https:";
-
 // ---------------------------------------------------------------- route helpers
 
 export const json = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { "cache-control": "no-store" } });
 export const reject = (r: Rejection) => json({ error: r.message, code: r.code, ...(r.issues && { issues: r.issues.map(({ key, message }) => ({ key, message })) }) }, r.status);
 
 /**
- * Wraps every /api/data route: same-origin + rate limit, postgres mode, valid session, then the handler.
+ * Wraps every /api/data route: same-origin + rate limit, postgres mode, then the handler (no access-code session).
  * Storage errors are reported without request bodies (no patient text or transcripts in logs).
  */
 export async function withData(req: Request, handler: (repos: ParchiRepositories) => Promise<Response>): Promise<Response> {
   const blocked = guard(req, "data");
   if (blocked) return blocked;
   if (getDataConfig().mode !== "postgres") return json({ error: "Cloud data mode is not enabled on this server. Data stays in this browser.", code: "local_mode" }, 404);
-  if (!hasSession(req)) return json({ error: "Demo access code required.", code: "unauthorized" }, 401);
   try {
     return await handler(getRepositories());
   } catch (e) {

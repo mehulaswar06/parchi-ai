@@ -56,7 +56,7 @@ export function RealCallDialog({ rx, patient, onClose }: { rx: Prescription; pat
           <p className="flex items-center gap-2 font-semibold text-teal-950"><Phone className="h-4 w-4" /> Call {patient.name.replace(/\s*\(synthetic\)\s*/i, "").split(" ")[0]}</p>
           <button onClick={onClose} aria-label="Close"><X className="h-4 w-4" /></button>
         </div>
-        <p className="text-sm text-muted">The call opens with a neutral greeting. Your approved instructions play only after the patient, or whoever answers for them, presses 1 and enters the 6-digit PIN from their prescription.</p>
+        <p className="text-sm text-muted">The call opens with a neutral greeting. Your approved instructions play only after the patient, or whoever answers for them, presses 1 and enters the patient's 6-digit call code (shown on their profile), spoken or typed. The approved audio is generated automatically if it does not exist yet.</p>
 
         {phase === "form" && (
           <div className="mt-4 space-y-3">

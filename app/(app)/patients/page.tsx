@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Check, Mic, Pencil, UserPlus, Users } from "lucide-react";
+import { PatientCode } from "@/components/PatientCode";
 import { PatientForm, emptyPatient, patientErrors, toPatientDraft, type PatientDraft } from "@/components/PatientForm";
 import { Badge, Button, Card, Empty, LinkButton, Loading, SectionTitle, fmtDateTime } from "@/components/ui";
 import { actions, isConfirmed, useDB } from "@/lib/store";
@@ -54,6 +55,7 @@ export default function PatientsPage() {
                   <div>
                     <p className="font-display text-lg font-semibold text-teal-950">{p.name}</p>
                     <p className="text-sm text-muted">{p.age ?? "—"} y · {p.sex} · {p.language === "hi" ? "Hindi" : "Marathi"} · {p.phone || "no phone number"}</p>
+                    <PatientCode patientId={p.id} />
                   </div>
                   {p.seeded && <Badge>Sample</Badge>}
                 </div>

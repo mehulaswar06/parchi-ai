@@ -49,6 +49,34 @@ export function decide(step: Exclude<CallStep, "pin">, digit: string | null | un
   return attempts + 1 >= MAX_MENU_ATTEMPTS ? { kind: "goodbye", reason: "too_many_invalid" } : { kind: "reprompt" };
 }
 
+/**
+ * The 6-digit code spoken instead of typed (Twilio SpeechResult). Understands numerals, Devanagari digits and digit
+ * words in English, Hindi and Marathi (Devanagari or romanised). Returns the six digits, or null if not exactly six.
+ */
+const DIGIT_WORDS: Record<string, string> = {
+  zero: "0", oh: "0", shunya: "0", shoonya: "0", "शून्य": "0", "सुन्न": "0", "जीरो": "0", "ज़ीरो": "0",
+  one: "1", ek: "1", "एक": "1", "वन": "1",
+  two: "2", do: "2", don: "2", "दो": "2", "दोन": "2", "टू": "2",
+  three: "3", teen: "3", tin: "3", "तीन": "3", "थ्री": "3",
+  four: "4", char: "4", chaar: "4", "चार": "4", "फोर": "4", "फ़ोर": "4",
+  five: "5", paanch: "5", panch: "5", pach: "5", paach: "5", "पांच": "5", "पाँच": "5", "पाच": "5", "फाइव": "5",
+  six: "6", chhe: "6", chhah: "6", che: "6", saha: "6", "छह": "6", "छः": "6", "छे": "6", "सहा": "6", "सिक्स": "6",
+  seven: "7", saat: "7", sat: "7", "सात": "7", "सेवन": "7",
+  eight: "8", aath: "8", aat: "8", "आठ": "8", "एट": "8",
+  nine: "9", nau: "9", nav: "9", "नौ": "9", "नऊ": "9", "नाइन": "9",
+};
+export function parseSpokenPin(speech: string | null | undefined): string | null {
+  if (typeof speech !== "string" || !speech.trim() || speech.length > 200) return null;
+  const devanagariDigits = speech.normalize("NFC").replace(/[०-९]/g, (d) => String("०१२३४५६७८९".indexOf(d)));
+  let out = "";
+  for (const raw of devanagariDigits.toLowerCase().split(/[\s,.;:!?।\-]+/)) {
+    if (!raw) continue;
+    if (/^\d+$/.test(raw)) out += raw;
+    else if (DIGIT_WORDS[raw] !== undefined) out += DIGIT_WORDS[raw];
+  }
+  return /^\d{6}$/.test(out) ? out : null;
+}
+
 /** A PIN is exactly six digits (Twilio sends them in Digits). Anything else is a failed attempt. */
 export const parsePin = (digits: string | null | undefined): string | null => (typeof digits === "string" && /^\d{6}$/.test(digits.trim()) ? digits.trim() : null);
 

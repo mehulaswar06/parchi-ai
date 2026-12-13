@@ -10,6 +10,18 @@ const bytea = customType<{ data: Buffer; driverData: Buffer | string }>({
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
 const createdAt = () => ts("created_at").notNull().defaultNow();
 
+/**
+ * One permanent 6-digit call code per patient (keyed by the app's patient id), shown on the patient's profile and
+ * entered on calls before any approved instructions play. Stored in clear so it can always be displayed; code_hash
+ * (HMAC with the access-code secret) lets the inbound PIN line look it up like a prescription code.
+ */
+export const patientCodes = pgTable("patient_codes", {
+  patientId: text("patient_id").primaryKey(),
+  code: text("code").notNull().unique(),
+  codeHash: text("code_hash").unique(),
+  createdAt: createdAt(),
+});
+
 export const patients = pgTable("patients", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),

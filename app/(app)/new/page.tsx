@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { AlertCircle, ChevronDown, Cloud, Languages, Loader2, PlayCircle, Sparkles, UserPlus, Wand2 } from "lucide-react";
+import { AlertCircle, ChevronDown, Languages, Loader2, Mic, PlayCircle, Sparkles, UserPlus, Wand2 } from "lucide-react";
 import { MicButton } from "@/components/MicButton";
 import { PatientForm, emptyPatient, patientErrors, toPatientDraft, type PatientDraft } from "@/components/PatientForm";
 import { Badge, Button, Card, Loading, SectionTitle } from "@/components/ui";
@@ -12,12 +12,13 @@ import { actions, useDB } from "@/lib/store";
 import { SAMPLE_TRANSCRIPT } from "@/lib/types";
 import { fmtSeconds, hasDevanagari, useVoiceInput, type TranscriptionMeta } from "@/lib/voice/useVoiceInput";
 
-type Source = "sample" | "microphone" | "elevenlabs" | "typed";
+type Source = "sample" | "microphone" | "elevenlabs" | "wispr" | "typed";
 
 const SOURCE_LABEL: Record<Source, { text: string; tone: "teal" | "green" | "neutral" }> = {
   sample: { text: "Sample dictation", tone: "teal" },
   elevenlabs: { text: "Voice transcription", tone: "green" },
   microphone: { text: "Voice transcription (browser)", tone: "green" },
+  wispr: { text: "Wispr Flow dictation (typed into field)", tone: "green" },
   typed: { text: "Typed", tone: "neutral" },
 };
 
@@ -42,6 +43,7 @@ function NewPrescription() {
   const [aiError, setAiError] = useState<string | null>(null);
   const [showRaw, setShowRaw] = useState(false);
   const typer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const transcriptRef = useRef<HTMLTextAreaElement>(null);
   const [stt, setStt] = useState<TranscriptionMeta | null>(null);
   const speech = useVoiceInput(recLang);
   const cloud = speech.provider === "elevenlabs";
@@ -83,6 +85,15 @@ function NewPrescription() {
       setRaw((r) => (r ? `${r} ${text}` : text));
       setEdited((e) => (e ? `${e} ${text}` : text));
     });
+  };
+
+  /* Wispr Flow has no web API: it is a desktop app that types into the focused field. So we focus the transcript box and let it dictate there. */
+  const useWispr = () => {
+    if (!consent) return;
+    if (speech.listening) speech.stop();
+    if (!raw) setSource("wispr");
+    transcriptRef.current?.focus();
+    transcriptRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
   };
 
   const playSample = () => {
@@ -155,7 +166,7 @@ function NewPrescription() {
         name: form.name.trim(), age: Number(form.age), sex: form.sex, language: form.language, phone: form.phone.trim(), consent, communicationConsent: form.communicationConsent,
       });
       const rx = actions.createPrescription({
-        patientId: patient.id, source, parser, extraction,
+        patientId: patient.id, source: source === "wispr" ? "typed" : source, parser, extraction,
         stt: source === "elevenlabs" && stt ? { provider: "elevenlabs", model: stt.model, languageCode: stt.languageCode, fallbackUsed: stt.fallbackUsed } : undefined,
         transcriptRaw: raw || edited, transcriptEdited: edited,
         draft: result.draft, unplaced: result.unplaced, parserNotes: result.notes,
@@ -233,18 +244,13 @@ function NewPrescription() {
                 : speech.listening ? (cloud ? `Recording ${fmtSeconds(speech.seconds ?? 0)} — tap to stop` : "Listening… tap to stop")
                 : "Tap to dictate"}
             </p>
-            {cloud && (
-              <p className="flex max-w-md items-start gap-1.5 text-center text-xs text-muted">
-                <Cloud className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                <span>When you stop, the recording goes to ElevenLabs to be transcribed. Parchi never stores the audio.</span>
-              </p>
-            )}
             {speech.interim && <p className="max-w-md text-center text-sm italic text-muted">“{speech.interim}”</p>}
-            <div className="my-1 flex w-full items-center gap-3 text-xs text-muted"><span className="h-px flex-1 bg-line" />or<span className="h-px flex-1 bg-line" /></div>
+            <Button variant="secondary" onClick={useWispr} disabled={!consent || typing} className="border-emerald-300 bg-emerald-50 text-emerald-800">
+              <Mic className="h-5 w-5" /> Dictate with Wispr Flow
+            </Button>
             <Button variant="secondary" onClick={playSample} className="border-emerald-300 bg-emerald-50 text-emerald-800">
               <PlayCircle className="h-5 w-5" /> Play sample dictation
             </Button>
-            <p className="text-center text-xs text-muted">Fills in a ready-made dictation so you can see the flow without speaking.</p>
           </div>
 
           {speech.error && (
@@ -264,10 +270,11 @@ function NewPrescription() {
               </div>
             </div>
             <textarea
+              ref={transcriptRef}
               className={`field min-h-40 font-medium leading-relaxed ${showErrors && !edited.trim() ? "field-missing" : ""}`}
               value={edited}
               readOnly={typing}
-              onChange={(e) => { setEdited(e.target.value); if (!raw) setSource("typed"); }}
+              onChange={(e) => { setEdited(e.target.value); if (!raw && source !== "wispr") setSource("typed"); }}
               placeholder="Dictate, or type here: e.g. “Bukhar teen din se… Paracetamol 650 din mein teen baar…”"
             />
             {source === "elevenlabs" && stt && (

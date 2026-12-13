@@ -1,5 +1,5 @@
 import { getCallConfig } from "@/lib/calls/config";
-import { decide, isCallStep, isLang, parsePin, PIN_MAX_ATTEMPTS, PIN_MAX_INCOMPLETE, STAGES_FOR_STEP } from "@/lib/calls/flow";
+import { decide, isCallStep, isLang, parsePin, parseSpokenPin, PIN_MAX_ATTEMPTS, PIN_MAX_INCOMPLETE, STAGES_FOR_STEP } from "@/lib/calls/flow";
 import { approvedAudioUrl } from "@/lib/calls/playback";
 import { pinFailures, pinMatchesCall } from "@/lib/calls/pin";
 import { assistanceTwiml, audioMenuTwiml, goodbyeTwiml, languageMenuTwiml, menuRetryTwiml, pinFailedTwiml, pinPromptTwiml, silentHangupTwiml, stepUrl, unavailableTwiml, xml } from "@/lib/calls/twiml";
@@ -37,17 +37,22 @@ export async function POST(req: Request) {
 
     if (step === "pin") {
       const languageChange = call.stage === "confirmed";
-      const pin = parsePin(params.get("Digits"));
+      // Pressed (Digits) or spoken (SpeechResult). Only the channel and digit count are recorded, never the digits.
+      const pressed = params.get("Digits")?.trim() ?? "";
+      const spoken = params.get("SpeechResult") ?? "";
+      const pin = parsePin(pressed) ?? parseSpokenPin(spoken);
+      const via = pressed ? "keypad" : spoken ? "speech" : "none";
+      const received = pressed ? pressed.replace(/\D/g, "").length : (spoken.match(/\d/g)?.length ?? 0);
       // Fewer than 6 digits (dropped key tones on mobile networks, or a timeout) cannot match any code: ask again slowly
       // without using up one of the PIN attempts, a limited number of times.
       if (!pin && (await pinFailures(key, "pin_incomplete")) < PIN_MAX_INCOMPLETE) {
-        await logEvent(key, "pin_incomplete");
+        await logEvent(key, "pin_incomplete", { via, received });
         return xml(pinPromptTwiml(stepUrl(base, key, "pin", lang), lang, "incomplete"));
       }
       const valid = await pinMatchesCall(call.prescriptionId, await getCallStartedRevision(key), pin);
       if (!valid) {
         const failures = (await pinFailures(key)) + 1;
-        await logEvent(key, "pin_failed", { attempt: failures });
+        await logEvent(key, "pin_failed", { attempt: failures, via, received: pin ? 6 : received });
         if (failures < PIN_MAX_ATTEMPTS) return xml(pinPromptTwiml(stepUrl(base, key, "pin", lang), lang, "retry"));
         if (languageChange) await transition(key, ["confirmed"], "done");
         else await transition(key, ["queued", "answered"], "no_response");

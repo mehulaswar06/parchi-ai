@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { CALLER_FAIL_LIMIT, CODE_FAIL_LIMIT, T, codePromptTwiml, codeStatus, endTwiml, hashCaller, isLocked, languageMenuTwiml, parseCode, playTwiml, signGrant, verifyGrant } from "../lib/inbound/flow";
+import { CALLER_FAIL_LIMIT, CODE_FAIL_LIMIT, T, codePromptTwiml, codeStatus, endTwiml, hashCaller, isLocked, parseCode, patientConfirmTwiml, playTwiml, putPatientOnTwiml, signGrant, verifyGrant } from "../lib/inbound/flow";
 
 const now = new Date("2026-01-01T00:00:00Z");
 // code status
@@ -36,8 +36,8 @@ assert.ok(!hashCaller("+911", "k").includes("911"));
 
 // failure-path TwiML: fixed phrases only, no URLs to audio, no digits, no health words
 const failures = [
-  ...(["hi", "mr"] as const).flatMap((l) => (["tooMany", "expired", "revoked", "locked", "unavailable"] as const).map((k) => endTwiml(k, l))),
-  codePromptTwiml("https://x/api/inbound/voice?step=code", "hi", true), languageMenuTwiml("https://x/a"),
+  ...(["hi", "mr", "both"] as const).flatMap((l) => (["tooMany", "expired", "revoked", "locked", "unavailable"] as const).map((k) => endTwiml(k, l))),
+  codePromptTwiml("https://x/api/inbound/voice?step=code", true), patientConfirmTwiml("https://x/w"), putPatientOnTwiml("https://x/w"),
 ];
 for (const x of failures) {
   assert.ok(!/<Play>/.test(x), "no audio on failure path");
@@ -47,7 +47,8 @@ for (const k of ["tooMany", "expired", "revoked", "locked", "unavailable"] as co
 // the only place <Play> appears is the success path
 const ok = playTwiml("https://x/api/audio/tok", "https://x/m", "hi");
 assert.equal((ok.match(/<Play>/g) ?? []).length, 1);
-assert.ok(ok.includes("<Gather") && T.postMenu.hi.includes("1"));
+assert.ok(ok.includes("<Gather") && T.postMenu.hi.includes("1") && !T.postMenu.hi.includes("3"), "menu is replay/help only: no language change");
+assert.ok(patientConfirmTwiml("https://x/w").includes("hi-IN") && patientConfirmTwiml("https://x/w").includes("mr-IN"), "patient question is bilingual");
 // XML escaping of the menu action URL
 assert.ok(playTwiml("https://x/p?a=1&b=2", "https://x/m?x=1&y=2", "mr").includes("a=1&amp;b=2"));
 console.log("inbound-check: ok");

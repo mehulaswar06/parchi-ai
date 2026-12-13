@@ -4,8 +4,8 @@
  * processing -> 200. Any storage failure returns 503 so Meta retries (safe: processing is idempotent).
  */
 import type { ParchiRepositories } from "../data/repository";
-import { EnvelopeSchema, extractEvents } from "./envelope";
-import { processInboundMessage, processStatus } from "./process";
+import { EnvelopeSchema, extractEvents, type InboundMessage } from "./envelope";
+import { processInboundMessage, processStatus, type ProcessOutcome } from "./process";
 import { MAX_WEBHOOK_BODY_BYTES, safeTokenEquals, verifyMetaSignature } from "./security";
 
 export interface HandlerResult { status: number; body: string; contentType: "text/plain" | "application/json" }
@@ -27,6 +27,14 @@ export interface PostDeps {
   repos: ParchiRepositories | null;
   now?: () => string;
   timeoutMs?: number;
+  /**
+   * Optional conversational layer (the route injects the WhatsApp assistant). Typed messages and voice notes go to
+   * `converse` instead of plain recording; `afterButton` acknowledges reminder taps. `defer` runs work after the 200
+   * response (Next.js `after`); without it the work runs inline. Without these the handler only records, as before.
+   */
+  converse?: (msg: Extract<InboundMessage, { kind: "text" | "audio" }>) => Promise<unknown>;
+  afterButton?: (msg: Extract<InboundMessage, { kind: "button" }>, outcome: ProcessOutcome) => Promise<unknown>;
+  defer?: (task: () => Promise<unknown>) => void;
 }
 
 export async function handleNotification(raw: Uint8Array, signature: string | null, deps: PostDeps): Promise<HandlerResult> {
@@ -44,16 +52,25 @@ export async function handleNotification(raw: Uint8Array, signature: string | nu
   const { messages, statuses, ignoredChanges } = extractEvents(parsed.data);
   const now = (deps.now ?? (() => new Date().toISOString()))();
   const ctx = { secret: deps.refSecret, now };
+  const later: (() => Promise<unknown>)[] = [];
   const work = (async () => {
-    const out = [];
-    for (const m of messages) out.push(await processInboundMessage(deps.repos!, m, ctx));
+    const out: ProcessOutcome[] = [];
+    for (const m of messages) {
+      if (deps.converse && (m.kind === "text" || m.kind === "audio")) { later.push(() => deps.converse!(m)); continue; }
+      const r = await processInboundMessage(deps.repos!, m, ctx);
+      out.push(r);
+      if (deps.afterButton && m.kind === "button") later.push(() => deps.afterButton!(m, r));
+    }
     for (const s of statuses) out.push(await processStatus(deps.repos!, s, ctx));
     return out;
   })();
   try {
     const timeout = new Promise<never>((_, rej) => setTimeout(() => rej(new Error("processing timeout")), deps.timeoutMs ?? 8000));
     const results = await Promise.race([work, timeout]);
-    const tally: Record<string, number> = {};
+    // Conversation and acknowledgements: after the 200 when a deferral is available, else inline. Failures are logged only.
+    const runLater = async () => { for (const t of later) await t().catch((e) => console.error(`[parchi:whatsapp] assistant failed: ${(e as Error).message?.slice(0, 120)}`)); };
+    if (later.length) { if (deps.defer) deps.defer(runLater); else await runLater(); }
+    const tally: Record<string, number> = later.length ? { deferred: later.length } : {};
     for (const r of results) tally[r.duplicate ? "duplicate" : r.processingStatus] = (tally[r.duplicate ? "duplicate" : r.processingStatus] ?? 0) + 1;
     return jsonRes(200, { ok: true, messages: messages.length, statuses: statuses.length, ignoredChanges, results: tally });
   } catch (e) {

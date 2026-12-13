@@ -7,6 +7,7 @@ import { isLang } from "@/lib/calls/flow";
 import { CallError, placeCall } from "@/lib/calls/twilio";
 import { generateRevisionAudio, latestAudioVersion } from "@/lib/db/audio";
 import { isDbConfigured } from "@/lib/db/client";
+import { getOrCreatePatientCode } from "@/lib/db/patientCodes";
 import { createCall, getStartContext, logEvent, setCallSid, transition } from "@/lib/db/calls";
 import { guard } from "@/lib/rateLimit";
 import { DEMO_DOCTOR } from "@/lib/types";
@@ -56,6 +57,9 @@ export async function POST(req: Request) {
       catch (e) { console.warn(`[calls] audio auto-generation failed: ${(e as Error).name}`); }
       if ((await latestAudioVersion(ctx.currentRevisionId, lang)) === null) return fail(409, "no_audio", "The approved audio could not be generated for this revision. Generate it on the prescription page, then try again.");
     }
+
+    // Make sure the patient has their permanent call code before the call asks for it.
+    await getOrCreatePatientCode(ctx.patientId).catch((e) => console.warn(`[calls] patient code error: ${(e as Error).name}`));
 
     const key = randomBytes(12).toString("base64url");
     await createCall({ key, prescriptionId: parsed.data.prescriptionId, to, started: { kind: "prescription", direction: "outgoing", doctorId: DEMO_DOCTOR.id, revisionId: ctx.currentRevisionId, language: lang } });

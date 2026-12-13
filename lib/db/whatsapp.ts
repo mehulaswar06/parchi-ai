@@ -1,6 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, gte, inArray, isNotNull, like, lte, sql } from "drizzle-orm";
+import { DOSE_STATUS_FOR, OPEN_DOSE_STATUSES, revisionIdOfDose, type ReminderOutcome } from "../calls/reminder";
 import { eventTypeForStatus, phoneTail, summarizeDelivery, type WaEventType } from "../whatsapp/format";
 import { getDb } from "./client";
 import { accessEvents, assistanceRequests, doseEvents, patients, prescriptions, revisions } from "./schema";
@@ -62,8 +63,31 @@ export async function patientsByPhone(digits: string) {
     .where(sql`right(regexp_replace(${patients.phone}, '\\D', '', 'g'), 10) = ${tail}`);
 }
 
+/** Every patient registered on a WhatsApp sender's number (last 10 digits), most recently active first. */
+export async function patientsForSender(digits: string) {
+  const tail = phoneTail(digits);
+  if (tail.length < 10) return [];
+  const rows = await getDb().select({ id: patients.id, name: patients.name, language: patients.language, consent: patients.consent, phone: patients.phone }).from(patients)
+    .where(sql`right(regexp_replace(${patients.phone}, '\\D', '', 'g'), 10) = ${tail}`).limit(20);
+  const recent = new Map<string, number>();
+  for (const r of rows) {
+    const [rx] = await getDb().select({ at: prescriptions.updatedAt }).from(prescriptions).where(and(eq(prescriptions.patientId, r.id), eq(prescriptions.status, "confirmed"))).orderBy(desc(prescriptions.updatedAt)).limit(1);
+    recent.set(r.id, rx?.at ? new Date(rx.at).getTime() : 0);
+  }
+  return rows.sort((a, b) => (recent.get(b.id) ?? 0) - (recent.get(a.id) ?? 0));
+}
+
+/** The one patient a WhatsApp sender is (last 10 digits). Null when there is no match or more than one. */
+export async function patientForSender(digits: string) {
+  const tail = phoneTail(digits);
+  if (tail.length < 10) return null;
+  const rows = await getDb().select({ id: patients.id, name: patients.name, language: patients.language, consent: patients.consent, phone: patients.phone }).from(patients)
+    .where(sql`right(regexp_replace(${patients.phone}, '\\D', '', 'g'), 10) = ${tail}`).limit(2);
+  return rows.length === 1 ? rows[0] : null;
+}
+
 /** The patient's most recent confirmed prescription (the one a reply most plausibly refers to). */
-async function latestConfirmedRx(patientId: string) {
+export async function latestConfirmedRx(patientId: string) {
   const [rx] = await getDb().select({ id: prescriptions.id }).from(prescriptions)
     .where(and(eq(prescriptions.patientId, patientId), eq(prescriptions.status, "confirmed"), isNotNull(prescriptions.currentRevisionId))).orderBy(desc(prescriptions.updatedAt)).limit(1);
   return rx ?? null;
@@ -88,8 +112,42 @@ export async function recordDoseTaken(patientId: string, now = new Date()) {
     .where(and(eq(doseEvents.prescriptionId, rx.id), eq(doseEvents.status, "pending"), lte(doseEvents.scheduledAt, now), gte(doseEvents.scheduledAt, new Date(now.getTime() - 12 * 3600_000))))
     .orderBy(desc(doseEvents.scheduledAt)).limit(1);
   if (!dose) return 0;
-  await db.update(doseEvents).set({ status: "taken", recordedAt: now }).where(and(eq(doseEvents.id, dose.id), eq(doseEvents.status, "pending")));
+  // "reported_taken" is the status the activity view and adherence summary count as taken (calls use it too).
+  await db.update(doseEvents).set({ status: DOSE_STATUS_FOR.taken, recordedAt: now }).where(and(eq(doseEvents.id, dose.id), eq(doseEvents.status, "pending")));
   return 1;
+}
+
+/**
+ * A free-text "taken" / "not taken" with no reminder button: applies to the patient's most recent OPEN dose that was
+ * due in the last 12 hours on their latest confirmed prescription. Returns false when there is no such dose.
+ */
+export async function recordLatestDueDose(patientId: string, outcome: Exclude<ReminderOutcome, "help">, now = new Date()) {
+  const rx = await latestConfirmedRx(patientId);
+  if (!rx) return false;
+  const db = getDb();
+  const [dose] = await db.select({ id: doseEvents.id }).from(doseEvents)
+    .where(and(eq(doseEvents.prescriptionId, rx.id), inArray(doseEvents.status, [...OPEN_DOSE_STATUSES]), lte(doseEvents.scheduledAt, now), gte(doseEvents.scheduledAt, new Date(now.getTime() - 12 * 3600_000))))
+    .orderBy(desc(doseEvents.scheduledAt)).limit(1);
+  if (!dose) return false;
+  const updated = await db.update(doseEvents).set({ status: DOSE_STATUS_FOR[outcome], recordedAt: now })
+    .where(and(eq(doseEvents.id, dose.id), inArray(doseEvents.status, [...OPEN_DOSE_STATUSES]))).returning({ id: doseEvents.id });
+  return updated.length > 0;
+}
+
+/**
+ * A tap on a doctor-sent WhatsApp reminder for one prescription dose. Recorded only if the sender is that dose's
+ * patient, has consent, the prescription is confirmed on the dose's revision and the dose is still open.
+ */
+export async function recordWhatsAppDoseResponse(doseEventId: string, outcome: ReminderOutcome, senderDigits: string) {
+  const db = getDb();
+  const [row] = await db.select({ status: doseEvents.status, prescriptionId: doseEvents.prescriptionId, rxStatus: prescriptions.status, current: prescriptions.currentRevisionId, patientId: patients.id, phone: patients.phone, consent: patients.consent })
+    .from(doseEvents).innerJoin(prescriptions, eq(prescriptions.id, doseEvents.prescriptionId)).innerJoin(patients, eq(patients.id, prescriptions.patientId)).where(eq(doseEvents.id, doseEventId)).limit(1);
+  if (!row || !row.consent || row.rxStatus !== "confirmed" || row.current !== revisionIdOfDose(doseEventId)) return { recorded: false as const, patientId: null };
+  if (phoneTail(row.phone) !== phoneTail(senderDigits)) return { recorded: false as const, patientId: null };
+  const updated = await db.update(doseEvents).set({ status: DOSE_STATUS_FOR[outcome], recordedAt: new Date() })
+    .where(and(eq(doseEvents.id, doseEventId), inArray(doseEvents.status, [...OPEN_DOSE_STATUSES]))).returning({ id: doseEvents.id });
+  if (updated.length && outcome === "help") await db.insert(assistanceRequests).values({ id: randomUUID(), prescriptionId: row.prescriptionId, patientId: row.patientId, channel: "whatsapp", message: "Patient asked for help from a WhatsApp dose reminder." });
+  return { recorded: updated.length > 0, patientId: row.patientId };
 }
 
 /** STOP: withdraws consent (calls and WhatsApp sends both refuse a patient without it). */

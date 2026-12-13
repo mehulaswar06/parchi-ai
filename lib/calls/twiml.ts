@@ -13,12 +13,12 @@ export const xml = (body: string) => new Response(body, { headers: { "content-ty
 export const PHRASES = {
   greeting_hi: "नमस्ते। यह एक स्वचालित कॉल है। अगर आप इस नंबर के व्यक्ति हैं, या उनकी देखभाल करने वाले हैं, तो आगे बढ़ने के लिए 1 दबाइए।",
   greeting_en: "Hello. This is an automated call. If you are the person at this number, or their caregiver, press 1 to continue.",
-  pin_hi: "कृपया अपना 6 अंकों का कोड धीरे-धीरे, एक-एक अंक करके दबाइए।",
-  pin_mr: "कृपया तुमचा 6 अंकी कोड हळूहळू, एकेक अंक करून दाबा.",
-  pin_incomplete_hi: "कोड पूरा नहीं मिला। कृपया 6 अंक धीरे-धीरे, एक-एक करके दबाइए।",
-  pin_incomplete_mr: "कोड पूर्ण मिळाला नाही. कृपया 6 अंक हळूहळू, एकेक करून दाबा.",
-  pin_retry_hi: "यह कोड सही नहीं है। कृपया फिर से डालिए।",
-  pin_retry_mr: "हा कोड बरोबर नाही. कृपया पुन्हा टाका.",
+  pin_hi: "कृपया अपना 6 अंकों का कोड बोलिए, या धीरे-धीरे एक-एक अंक दबाइए।",
+  pin_mr: "कृपया तुमचा 6 अंकी कोड सांगा, किंवा हळूहळू एकेक अंक दाबा.",
+  pin_incomplete_hi: "कोड पूरा नहीं मिला। कृपया 6 अंक साफ़-साफ़ बोलिए, या धीरे-धीरे दबाइए।",
+  pin_incomplete_mr: "कोड पूर्ण मिळाला नाही. कृपया 6 अंक स्पष्ट सांगा, किंवा हळूहळू दाबा.",
+  pin_retry_hi: "यह कोड सही नहीं है। कृपया फिर से बोलिए या दबाइए।",
+  pin_retry_mr: "हा कोड बरोबर नाही. कृपया पुन्हा सांगा किंवा दाबा.",
   pin_language_hi: "हिंदी में सुनने के लिए कृपया अपना वही 6 अंकों का कोड फिर से डालिए।",
   pin_language_mr: "मराठीत ऐकण्यासाठी कृपया तुमचा तोच 6 अंकी कोड पुन्हा टाका.",
   pin_failed_hi: "माफ़ कीजिए, कोड की पुष्टि नहीं हो सकी। धन्यवाद।",
@@ -73,9 +73,15 @@ export const greetingTwiml = (confirmUrl: string) =>
   wrap(`<Pause length="1"/>${gather(confirmUrl, speak("greeting_hi") + speak("greeting_en"), 10)}${redirect(confirmUrl)}`);
 
 /** 6-digit PIN prompt (no health words). Falls through to the same URL with no digits, which counts as an incomplete entry. */
+/** Spoken digits the recogniser should expect (Hindi, Marathi and English). */
+const PIN_HINTS = "0,1,2,3,4,5,6,7,8,9,शून्य,एक,दो,दोन,तीन,चार,पांच,पाच,छह,सहा,सात,आठ,नौ,नऊ,zero,one,two,three,four,five,six,seven,eight,nine";
+/** The code can be pressed OR spoken: Twilio posts Digits (keypad) or SpeechResult (voice). */
+const pinGather = (action: string, inner: string) =>
+  `<Gather input="dtmf speech" numDigits="6" timeout="15" speechTimeout="auto" language="hi-IN" hints="${xmlEscape(PIN_HINTS)}" method="POST" action="${xmlEscape(action)}">${inner}</Gather>`;
+
 export function pinPromptTwiml(pinUrl: string, lang: CallLang, reason: "first" | "retry" | "incomplete" | "language") {
   const k = byLang(reason === "first" ? "pin" : reason === "retry" ? "pin_retry" : reason === "incomplete" ? "pin_incomplete" : "pin_language", lang);
-  return wrap(`${gather(pinUrl, speak(k), 15, 6)}${redirect(pinUrl)}`);
+  return wrap(`${pinGather(pinUrl, speak(k))}${redirect(pinUrl)}`);
 }
 export const pinFailedTwiml = (lang: CallLang = "hi") => wrap(`${speak(byLang("pin_failed", lang))}<Hangup/>`);
 

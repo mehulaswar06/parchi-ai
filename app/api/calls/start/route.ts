@@ -5,7 +5,7 @@ import { audioTokenSecret } from "@/lib/audioToken";
 import { getCallConfig } from "@/lib/calls/config";
 import { isLang } from "@/lib/calls/flow";
 import { CallError, placeCall } from "@/lib/calls/twilio";
-import { latestAudioVersion } from "@/lib/db/audio";
+import { generateRevisionAudio, latestAudioVersion } from "@/lib/db/audio";
 import { isDbConfigured } from "@/lib/db/client";
 import { createCall, getStartContext, logEvent, setCallSid, transition } from "@/lib/db/calls";
 import { guard } from "@/lib/rateLimit";
@@ -49,7 +49,13 @@ export async function POST(req: Request) {
     if (!cfg.allowed.includes(to)) return fail(403, "not_allowed", "This number is not on the demo allow-list. Only configured test numbers can be called.");
 
     const lang = isLang(ctx.language) ? ctx.language : "hi";
-    if ((await latestAudioVersion(ctx.currentRevisionId, lang)) === null) return fail(409, "no_audio", "Generate the approved audio for this revision first.");
+    if ((await latestAudioVersion(ctx.currentRevisionId, lang)) === null) {
+      // No clip yet for the patient's language: generate it now from the approved revision's own script (the same
+      // server-side step as the doctor's "Generate audio" button), so starting a call does not stall on a manual step.
+      try { await generateRevisionAudio(parsed.data.prescriptionId, [lang]); }
+      catch (e) { console.warn(`[calls] audio auto-generation failed: ${(e as Error).name}`); }
+      if ((await latestAudioVersion(ctx.currentRevisionId, lang)) === null) return fail(409, "no_audio", "The approved audio could not be generated for this revision. Generate it on the prescription page, then try again.");
+    }
 
     const key = randomBytes(12).toString("base64url");
     await createCall({ key, prescriptionId: parsed.data.prescriptionId, to, started: { kind: "prescription", direction: "outgoing", doctorId: DEMO_DOCTOR.id, revisionId: ctx.currentRevisionId, language: lang } });

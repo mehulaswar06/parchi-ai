@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { AlertCircle, ChevronDown, Cloud, Languages, Loader2, Mic, PlayCircle, Sparkles, UserPlus, Wand2 } from "lucide-react";
+import { AlertCircle, ChevronDown, Languages, Loader2, Mic, PlayCircle, Sparkles, UserPlus, Wand2 } from "lucide-react";
 import { MicButton } from "@/components/MicButton";
 import { PatientForm, emptyPatient, patientErrors, toPatientDraft, type PatientDraft } from "@/components/PatientForm";
 import { Badge, Button, Card, Loading, SectionTitle } from "@/components/ui";
@@ -244,22 +244,13 @@ function NewPrescription() {
                 : speech.listening ? (cloud ? `Recording ${fmtSeconds(speech.seconds ?? 0)} — tap to stop` : "Listening… tap to stop")
                 : "Tap to dictate"}
             </p>
-            {cloud && (
-              <p className="flex max-w-md items-start gap-1.5 text-center text-xs text-muted">
-                <Cloud className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                <span>Cloud transcription is on: after you stop, the recording is sent to ElevenLabs to be transcribed. Parchi does not store audio. Use synthetic speech only.</span>
-              </p>
-            )}
             {speech.interim && <p className="max-w-md text-center text-sm italic text-muted">“{speech.interim}”</p>}
-            <div className="my-1 flex w-full items-center gap-3 text-xs text-muted"><span className="h-px flex-1 bg-line" />or<span className="h-px flex-1 bg-line" /></div>
             <Button variant="secondary" onClick={useWispr} disabled={!consent || typing} className="border-emerald-300 bg-emerald-50 text-emerald-800">
               <Mic className="h-5 w-5" /> Dictate with Wispr Flow
             </Button>
-            <p className="text-center text-xs text-muted">Focuses the transcript box below. Start Wispr Flow with its hotkey and speak; it types into the box.</p>
             <Button variant="secondary" onClick={playSample} className="border-emerald-300 bg-emerald-50 text-emerald-800">
               <PlayCircle className="h-5 w-5" /> Play sample dictation
             </Button>
-            <p className="text-center text-xs text-muted">Loads a scripted demo transcript. It is not live microphone input.</p>
           </div>
 
           {speech.error && (

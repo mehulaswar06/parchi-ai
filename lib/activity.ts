@@ -28,6 +28,7 @@ const CALL_EVENT_LABELS: Record<string, [string, Tone]> = {
   dose_unavailable: ["Dose no longer available", "amber"], goodbye: ["Call ended without an answer", "amber"], failed: ["Could not place the call", "red"], answered: ["Answered", "teal"],
   conversation_connected: ["Conversation connected", "teal"], conversation_outcome: ["Conversation outcome saved", "green"], prescription_replay_requested: ["Instructions repeated", "teal"], callback_requested: ["Callback requested", "red"],
   call_duration: ["Duration recorded", "neutral"],
+  pin_requested: ["Asked for PIN", "neutral"], pin_failed: ["Wrong PIN entered", "amber"], pin_incomplete: ["PIN not fully received", "neutral"], pin_verified: ["PIN verified", "teal"],
 };
 const ACCESS_EVENT_LABELS: Record<string, [string, Tone]> = {
   call_started: ["Patient called Parchi Suno", "neutral"], language: ["Chose a language", "neutral"], code_ok: ["Code accepted", "green"], code_not_found: ["Code not recognised", "amber"],

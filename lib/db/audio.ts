@@ -11,7 +11,8 @@ export class AudioError extends Error { constructor(public status: number, publi
 
 const isMp3 = (b: Buffer) => b.length > 1000 && (b.subarray(0, 3).toString() === "ID3" || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0));
 
-async function synthesize(text: string, lang: AudioLang): Promise<Buffer> {
+/** ElevenLabs TTS with the configured voice for `lang`. `languageCode` may differ (e.g. "en" spoken by the Hindi voice). */
+export async function synthesize(text: string, lang: AudioLang, languageCode: string = lang): Promise<Buffer> {
   const cfg = getTtsConfig();
   const call = (languageCode: string | null) => fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(cfg.voices[lang])}?output_format=mp3_44100_128`, {
     method: "POST",
@@ -21,7 +22,7 @@ async function synthesize(text: string, lang: AudioLang): Promise<Buffer> {
   });
   let res: Response;
   try {
-    res = await call(lang);
+    res = await call(languageCode);
     if (res.status === 400 || res.status === 422) res = await call(null); // some models reject language_code; text is Devanagari
   } catch (e) { throw new AudioError(502, "network", `Could not reach ElevenLabs (${(e as Error).name}).`); }
   if (!res.ok) throw new AudioError(502, "provider_error", `ElevenLabs text-to-speech failed (HTTP ${res.status}).`);

@@ -2,12 +2,10 @@ import "server-only";
 import { accessCodeSecret, hashAccessCode } from "@/lib/confirm";
 import { audioTokenSecret, signAudioToken } from "@/lib/audioToken";
 import { getCallConfig } from "@/lib/calls/config";
-import { conversationEnabled, registerApprovedCall } from "@/lib/calls/conversation";
 import { xml } from "@/lib/calls/twiml";
 import { verifiedTwilioRequest } from "@/lib/calls/verify";
 import { latestAudioVersion } from "@/lib/db/audio";
 import { createCallAssistance, linkInboundCall, lookupCode, recentFailures, recordAccessEvent } from "@/lib/db/inbound";
-import { getCallContext, logEvent, transition } from "@/lib/db/calls";
 import { MAX_TRIES, codePromptTwiml, codeStatus, endTwiml, hashCaller, hashesEqual, isLang, isLocked, languageMenuTwiml, parseCode, playTwiml, signGrant, verifyGrant, type Lang } from "./flow";
 
 const PATH = "/api/inbound/voice";
@@ -78,18 +76,6 @@ export async function handleInbound(req: Request): Promise<Response> {
       if (!grant) return xml(endTwiml("unavailable", lang));
       if (digits === "1") return await play(grant.h, lang);
       if (digits === "3") return xml(languageMenuTwiml(url("lang", { g: q.get("g")! })));
-      if (digits === "4" && conversationEnabled()) {
-        const row = await lookupCode(grant.h);
-        const key = `inbound:${sid}`;
-        const call = await getCallContext(key);
-        if (row?.current && row.prescriptionId && call?.callSid === sid) {
-          try {
-            const twiml = await registerApprovedCall({ prescriptionId: row.prescriptionId, revisionId: row.revisionId, callKey: key, from: params.get("From") ?? "", to: params.get("To") ?? "", direction: "inbound" });
-            if (twiml) { await transition(key, ["answered"], "confirmed"); await logEvent(key, "conversation_connected", { language: lang }); return xml(twiml); }
-          } catch (e) { console.warn(`[inbound] conversational handoff failed: ${(e as Error).message}`); }
-        }
-        return await play(grant.h, lang);
-      }
       if (digits === "2") {
         const row = await lookupCode(grant.h);
         await createCallAssistance({ prescriptionId: row?.prescriptionId ?? null, patientId: row?.patientId ?? null });
@@ -124,6 +110,6 @@ export async function handleInbound(req: Request): Promise<Response> {
     }
     const token = signAudioToken({ rev: row.revisionId, lang: l, av }, audioSecret!);
     await ev("audio_played", { codeHash, revisionId: row.revisionId, language: l });
-    return xml(playTwiml(`${base}/api/audio/${token}`, url("menu", { lang: l, g: signGrant({ h: codeHash, sid }, codeSecret!) }), l, conversationEnabled()));
+    return xml(playTwiml(`${base}/api/audio/${token}`, url("menu", { lang: l, g: signGrant({ h: codeHash, sid }, codeSecret!) }), l));
   }
 }

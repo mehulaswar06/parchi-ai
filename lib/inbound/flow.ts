@@ -67,7 +67,6 @@ export const T = {
   locked: { hi: "यह सेवा अभी उपलब्ध नहीं है। कृपया बाद में कोशिश करें या अपने डॉक्टर से संपर्क करें। धन्यवाद।", mr: "ही सेवा सध्या उपलब्ध नाही. कृपया नंतर प्रयत्न करा किंवा तुमच्या डॉक्टरांशी संपर्क साधा. धन्यवाद." },
   unavailable: { hi: "क्षमा करें, यह सेवा अभी उपलब्ध नहीं है। कृपया अपने डॉक्टर से संपर्क करें। धन्यवाद।", mr: "क्षमा करा, ही सेवा सध्या उपलब्ध नाही. कृपया तुमच्या डॉक्टरांशी संपर्क साधा. धन्यवाद." },
   postMenu: { hi: "दोबारा सुनने के लिए 1 दबाएँ। मदद के लिए 2 दबाएँ। भाषा बदलने के लिए 3 दबाएँ।", mr: "पुन्हा ऐकण्यासाठी 1 दाबा. मदतीसाठी 2 दाबा. भाषा बदलण्यासाठी 3 दाबा." },
-  conversation: { hi: "बात करने के लिए 4 दबाएँ।", mr: "बोलण्यासाठी 4 दाबा." },
   help: { hi: "आपका अनुरोध दर्ज कर लिया गया है। आपके डॉक्टर का कार्यालय आपसे संपर्क करेगा। धन्यवाद।", mr: "तुमची विनंती नोंदवली आहे. तुमच्या डॉक्टरांचे कार्यालय तुमच्याशी संपर्क साधेल. धन्यवाद." },
   bye: { hi: "धन्यवाद।", mr: "धन्यवाद." },
 } as const;
@@ -85,6 +84,6 @@ export function codePromptTwiml(action: string, lang: Lang, retry = false) {
 /** Terminal message + hang up. key is one of the fixed failure phrases: never health text. */
 export const endTwiml = (key: "tooMany" | "expired" | "revoked" | "locked" | "unavailable" | "help", lang: Lang) => wrap(`${say(T[key][lang], lang)}<Hangup/>`);
 /** Approved audio then the 1/2/3 menu. playUrl is a signed-token URL of approved audio. */
-export function playTwiml(playUrl: string, menuAction: string, lang: Lang, conversation = false) {
-  return wrap(`<Play>${esc(playUrl)}</Play>` + gather(menuAction, say(T.postMenu[lang] + (conversation ? ` ${T.conversation[lang]}` : ""), lang), 1) + say(T.bye[lang], lang) + "<Hangup/>");
+export function playTwiml(playUrl: string, menuAction: string, lang: Lang) {
+  return wrap(`<Play>${esc(playUrl)}</Play>` + gather(menuAction, say(T.postMenu[lang], lang), 1) + say(T.bye[lang], lang) + "<Hangup/>");
 }

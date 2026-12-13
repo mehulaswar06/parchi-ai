@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { getDb } from "./client";
 import { patientIdForCodeHash } from "./patientCodes";
-import { accessCodes, accessEvents, assistanceRequests, callEvents, calls, prescriptions, revisions } from "./schema";
+import { accessCodes, accessEvents, assistanceRequests, callEvents, calls, patients, prescriptions, revisions } from "./schema";
 import { LOCK_WINDOW_MS } from "../inbound/flow";
 import { DEMO_DOCTOR } from "../types";
 
@@ -59,4 +59,11 @@ async function lookupPatientCode(codeHash: string) {
 
 export async function createCallAssistance(p: { prescriptionId: string | null; patientId: string | null }) {
   await getDb().insert(assistanceRequests).values({ id: randomUUID(), prescriptionId: p.prescriptionId, patientId: p.patientId, channel: "call", message: "Patient pressed 2 (help) on the Parchi Suno phone line." });
+}
+
+/** The patient's default language ("hi" | "mr") for the call; Hindi if the record is missing or odd. */
+export async function patientLanguage(patientId: string | null): Promise<"hi" | "mr"> {
+  if (!patientId) return "hi";
+  const [r] = await getDb().select({ language: patients.language }).from(patients).where(eq(patients.id, patientId)).limit(1);
+  return r?.language === "mr" ? "mr" : "hi";
 }

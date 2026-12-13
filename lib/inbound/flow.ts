@@ -55,10 +55,14 @@ export const esc = (s: string) => s.replace(/[<>&"']/g, (c) => ({ "<": "&lt;", "
 const wrap = (inner: string) => `<?xml version="1.0" encoding="UTF-8"?>\n<Response>${inner}</Response>`;
 const LOCALE: Record<Lang, string> = { hi: "hi-IN", mr: "mr-IN" };
 const say = (t: string, l: Lang = "hi") => `<Say language="${LOCALE[l]}">${esc(t)}</Say>`;
+/** Language unknown yet (before the patient's code is accepted): say it in both, Hindi then Marathi. */
+export type SpeakLang = Lang | "both";
+const sayIn = (p: { hi: string; mr: string }, l: SpeakLang) => (l === "both" ? say(p.hi, "hi") + say(p.mr, "mr") : say(p[l], l));
 
 /** Fixed phrases only. None may contain a diagnosis, medicine, dose or patient detail. */
 export const T = {
-  langMenu: { hi: "हिंदी के लिए 1 दबाएँ।", mr: "मराठीसाठी 2 दाबा." },
+  areYouPatient: { hi: "क्या आप मरीज़ हैं? हाँ के लिए 1 दबाएँ। नहीं के लिए 2 दबाएँ।", mr: "तुम्ही रुग्ण आहात का? हो साठी 1 दाबा. नाही साठी 2 दाबा." },
+  putPatientOn: { hi: "कृपया मरीज़ को फ़ोन दें। मरीज़ के फ़ोन पर आने के बाद 1 दबाएँ।", mr: "कृपया रुग्णाला फोन द्या. रुग्ण फोनवर आल्यावर 1 दाबा." },
   codePrompt: { hi: "कृपया अपना छह अंकों का कोड दबाएँ।", mr: "कृपया तुमचा सहा अंकी कोड दाबा." },
   retry: { hi: "यह कोड सही नहीं है। कृपया फिर से कोशिश करें।", mr: "हा कोड बरोबर नाही. कृपया पुन्हा प्रयत्न करा." },
   tooMany: { hi: "क्षमा करें, हम आपकी मदद नहीं कर सके। कृपया अपने डॉक्टर से संपर्क करें। धन्यवाद।", mr: "क्षमा करा, आम्ही मदत करू शकलो नाही. कृपया तुमच्या डॉक्टरांशी संपर्क साधा. धन्यवाद." },
@@ -66,7 +70,7 @@ export const T = {
   revoked: { hi: "यह कोड अब मान्य नहीं है। कृपया अपने डॉक्टर से नया कोड लें। धन्यवाद।", mr: "हा कोड आता वैध नाही. कृपया तुमच्या डॉक्टरांकडून नवीन कोड घ्या. धन्यवाद." },
   locked: { hi: "यह सेवा अभी उपलब्ध नहीं है। कृपया बाद में कोशिश करें या अपने डॉक्टर से संपर्क करें। धन्यवाद।", mr: "ही सेवा सध्या उपलब्ध नाही. कृपया नंतर प्रयत्न करा किंवा तुमच्या डॉक्टरांशी संपर्क साधा. धन्यवाद." },
   unavailable: { hi: "क्षमा करें, यह सेवा अभी उपलब्ध नहीं है। कृपया अपने डॉक्टर से संपर्क करें। धन्यवाद।", mr: "क्षमा करा, ही सेवा सध्या उपलब्ध नाही. कृपया तुमच्या डॉक्टरांशी संपर्क साधा. धन्यवाद." },
-  postMenu: { hi: "दोबारा सुनने के लिए 1 दबाएँ। मदद के लिए 2 दबाएँ। भाषा बदलने के लिए 3 दबाएँ।", mr: "पुन्हा ऐकण्यासाठी 1 दाबा. मदतीसाठी 2 दाबा. भाषा बदलण्यासाठी 3 दाबा." },
+  postMenu: { hi: "दोबारा सुनने के लिए 1 दबाएँ। मदद के लिए 2 दबाएँ।", mr: "पुन्हा ऐकण्यासाठी 1 दाबा. मदतीसाठी 2 दाबा." },
   help: { hi: "आपका अनुरोध दर्ज कर लिया गया है। आपके डॉक्टर का कार्यालय आपसे संपर्क करेगा। धन्यवाद।", mr: "तुमची विनंती नोंदवली आहे. तुमच्या डॉक्टरांचे कार्यालय तुमच्याशी संपर्क साधेल. धन्यवाद." },
   bye: { hi: "धन्यवाद।", mr: "धन्यवाद." },
 } as const;
@@ -74,16 +78,17 @@ export const T = {
 const gather = (action: string, inner: string, num: number, extra = "") =>
   `<Gather input="dtmf" numDigits="${num}" timeout="${num > 1 ? 10 : 8}" finishOnKey="" method="POST" action="${esc(action)}"${extra}>${inner}</Gather>`;
 
-/** Step 1 (and "change language"): bilingual menu. */
-export function languageMenuTwiml(action: string) {
-  return wrap(gather(action, say(T.langMenu.hi, "hi") + say(T.langMenu.mr, "mr"), 1) + say(T.bye.hi, "hi") + "<Hangup/>");
-}
-export function codePromptTwiml(action: string, lang: Lang, retry = false) {
-  return wrap(gather(action, (retry ? say(T.retry[lang], lang) : "") + say(T.codePrompt[lang], lang), 6) + say(T.bye[lang], lang) + "<Hangup/>");
+/** Step 1: bilingual "Are you the patient?" (1 = yes, 2 = no). No language is known yet. */
+export const patientConfirmTwiml = (action: string) => wrap(gather(action, sayIn(T.areYouPatient, "both"), 1) + sayIn(T.bye, "both") + "<Hangup/>");
+/** Caller is not the patient: ask them to hand over the phone, then 1 when the patient is on. */
+export const putPatientOnTwiml = (action: string) => wrap(gather(action, sayIn(T.putPatientOn, "both"), 1) + sayIn(T.bye, "both") + "<Hangup/>");
+/** Code prompt, still bilingual: the patient's own language comes from their record once the code is accepted. */
+export function codePromptTwiml(action: string, retry = false) {
+  return wrap(gather(action, (retry ? sayIn(T.retry, "both") : "") + sayIn(T.codePrompt, "both"), 6) + sayIn(T.bye, "both") + "<Hangup/>");
 }
 /** Terminal message + hang up. key is one of the fixed failure phrases: never health text. */
-export const endTwiml = (key: "tooMany" | "expired" | "revoked" | "locked" | "unavailable" | "help", lang: Lang) => wrap(`${say(T[key][lang], lang)}<Hangup/>`);
-/** Approved audio then the 1/2/3 menu. playUrl is a signed-token URL of approved audio. */
+export const endTwiml = (key: "tooMany" | "expired" | "revoked" | "locked" | "unavailable" | "help", lang: SpeakLang) => wrap(`${sayIn(T[key], lang)}<Hangup/>`);
+/** Approved audio (in the patient's default language) then the 1/2 menu. playUrl is a signed-token URL of approved audio. */
 export function playTwiml(playUrl: string, menuAction: string, lang: Lang) {
   return wrap(`<Play>${esc(playUrl)}</Play>` + gather(menuAction, say(T.postMenu[lang], lang), 1) + say(T.bye[lang], lang) + "<Hangup/>");
 }

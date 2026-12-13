@@ -63,7 +63,7 @@ export function WhatsAppSend({ rx, patient }: { rx: Prescription; patient: Patie
         {status && <Badge tone={status === "failed" ? "red" : "teal"}>{STATUS_LABEL[status] ?? status}</Badge>}
       </div>
       <label className="mb-2 block text-sm">
-        <span className="text-muted">Patient WhatsApp number (must be on the demo allow-list)</span>
+        <span className="text-muted">Patient&apos;s WhatsApp number (must be on the pilot&apos;s approved list)</span>
         <input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" placeholder="+91…" className="mt-1 w-full rounded-xl border border-line px-3 py-2 text-sm" />
       </label>
       <label className="mb-3 flex items-start gap-2 text-sm">

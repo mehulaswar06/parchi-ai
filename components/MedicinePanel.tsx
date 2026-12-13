@@ -119,7 +119,7 @@ function StatusBadge({ m }: { m: DraftMedicine }) {
   if (v.decision === "rejected") return <Badge tone="red">Match rejected</Badge>;
   if (v.result.status === "ambiguous") return <Badge tone="amber"><HelpCircle className="h-3.5 w-3.5" /> Ambiguous</Badge>;
   if (v.result.status === "needs_review") return <Badge tone="amber">Needs review</Badge>;
-  return <Badge tone="red">Unknown — unverified</Badge>;
+  return <Badge tone="red">Not in the catalogue, check it</Badge>;
 }
 
 function Candidate({ c, actions: act }: { c: MatchCandidate; actions: React.ReactNode }) {

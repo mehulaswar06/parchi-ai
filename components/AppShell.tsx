@@ -48,7 +48,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="no-print border-b border-line bg-ivory-deep/70 text-muted">
         <div className="mx-auto flex max-w-7xl items-center gap-2 px-4 py-1.5 text-[12px]">
           <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-emerald-700" aria-hidden />
-          <p>Parchi is a healthcare documentation prototype. Not for clinical use. <span className="hidden sm:inline">It records the doctor&apos;s words — it does not diagnose or prescribe. Synthetic patients only.</span></p>
+          <p>Parchi writes down what the doctor says. <span className="hidden sm:inline">It never diagnoses or prescribes, and nothing reaches a patient until the doctor approves it.</span></p>
         </div>
       </div>
 
@@ -76,7 +76,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <main className="mx-auto max-w-7xl px-4 py-6 sm:py-8"><DataGate>{children}</DataGate></main>
 
       <footer className="no-print mx-auto hidden max-w-7xl px-4 pb-8 text-xs text-muted md:block">
-        Parchi prototype · synthetic patients only · no messages or calls are ever sent · no raw audio is stored or uploaded.
+        Parchi pilot · not yet for clinical use · dictation audio is never stored · WhatsApp sending is coming soon.
       </footer>
 
       {/* Mobile bottom navigation */}

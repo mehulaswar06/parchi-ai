@@ -35,7 +35,7 @@ export async function buildPrescriptionPdf(rx: Prescription, patient: Patient): 
   doc.text(DEMO_DOCTOR.clinic, M, 10);
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8);
-  doc.text(`${DEMO_DOCTOR.clinicLine}  |  Generated with Parchi (synthetic data prototype)`, M, 16);
+  doc.text(`${DEMO_DOCTOR.clinicLine}  |  Prepared with Parchi`, M, 16);
   doc.setFillColor(220, 38, 38);
   doc.roundedRect(W - M - 34, 5, 34, 7, 1.5, 1.5, "F");
   doc.setFont("helvetica", "bold");
@@ -134,8 +134,8 @@ export async function buildPrescriptionPdf(rx: Prescription, patient: Patient): 
   doc.text(`Confirmation time: ${rx.confirmation ? new Date(rx.confirmation.at).toLocaleString("en-IN") : "-"}  |  Content fingerprint: ${rx.confirmation?.fingerprint ?? "-"}`, M, fy + 13);
   doc.setFontSize(6.5);
   doc.setTextColor(100, 116, 139);
-  doc.text("Demo confirmation record only - NOT a legally valid electronic signature. Parchi records the doctor's words;", M, fy + 18);
-  doc.text("it does not diagnose or prescribe. Synthetic data prototype. Not for clinical use.", M, fy + 21.5);
+  doc.text("This approval record is not a legal electronic signature. Parchi records the doctor's words;", M, fy + 18);
+  doc.text("it does not diagnose or prescribe. Pilot version, not yet for clinical use.", M, fy + 21.5);
 
   watermark();
   return doc.output("blob");

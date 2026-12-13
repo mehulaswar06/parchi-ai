@@ -15,7 +15,7 @@ import { fmtSeconds, hasDevanagari, useVoiceInput, type TranscriptionMeta } from
 type Source = "sample" | "microphone" | "elevenlabs" | "typed";
 
 const SOURCE_LABEL: Record<Source, { text: string; tone: "teal" | "green" | "neutral" }> = {
-  sample: { text: "Sample — scripted, not speech recognition", tone: "teal" },
+  sample: { text: "Sample dictation", tone: "teal" },
   elevenlabs: { text: "Voice transcription", tone: "green" },
   microphone: { text: "Voice transcription (browser)", tone: "green" },
   typed: { text: "Typed", tone: "neutral" },
@@ -173,7 +173,7 @@ function NewPrescription() {
     <div className="space-y-6">
       <div>
         <p className="text-xs font-semibold uppercase tracking-[0.14em] text-emerald-700">New prescription</p>
-        <h1 className="font-display text-3xl font-semibold text-teal-950">Patient &amp; dictation</h1>
+        <h1 className="font-display text-3xl font-semibold text-teal-950">Who is it for, and what did you say?</h1>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[1fr_1.25fr]">
@@ -183,7 +183,7 @@ function NewPrescription() {
           <div className="mb-5 flex flex-wrap gap-2">
             {db.patients.map((p) => (
               <button key={p.id} type="button" onClick={() => choose(p.id)} className={`rounded-full border px-3 py-1.5 text-sm transition ${selected === p.id ? "border-teal-900 bg-teal-900 text-white" : "border-line bg-white text-teal-900 hover:border-emerald-500"}`}>
-                {p.name.replace(" (Synthetic)", "")}
+                {p.name.replace(/\s*\(synthetic\)\s*/i, "")}
               </button>
             ))}
             <button type="button" onClick={() => choose("new")} className={`flex items-center gap-1 rounded-full border px-3 py-1.5 text-sm ${selected === "new" ? "border-emerald-600 bg-emerald-50 text-emerald-800" : "border-dashed border-line text-muted hover:border-emerald-500"}`}>
@@ -191,13 +191,13 @@ function NewPrescription() {
             </button>
           </div>
           <PatientForm value={form} onChange={setForm} showErrors={showErrors} />
-          <p className="mt-3 text-xs text-muted">Use synthetic details only. Never enter a real patient&apos;s name or number.</p>
+          <p className="mt-3 text-xs text-muted">During the pilot, use test patients only. Never enter a real patient&apos;s name or number.</p>
 
           <label className={`mt-5 flex cursor-pointer items-start gap-3 rounded-2xl border p-4 transition ${consent ? "border-emerald-300 bg-emerald-50" : "border-amber-300 bg-amber-50"}`}>
             <input type="checkbox" checked={consent} onChange={(e) => { setConsent(e.target.checked); if (!e.target.checked) speech.stop(); }} className="mt-0.5 h-5 w-5 accent-emerald-600" />
             <span>
               <span className="block font-semibold text-teal-950">Patient ne recording ke liye haan kaha</span>
-              <span className="text-sm text-muted">The patient agreed to the doctor&apos;s dictation being transcribed for this visit. Required before the microphone turns on.</span>
+              <span className="text-sm text-muted">The patient agreed to your dictation being transcribed for this visit. The microphone stays off until you tick this.</span>
             </span>
           </label>
         </Card>
@@ -213,7 +213,7 @@ function NewPrescription() {
                   {speech.provider === null ? "…" : cloud ? "Voice transcription" : "Browser voice input"}
                 </span>
                 {cloud ? (
-                  <span className="flex items-center gap-1 text-xs text-muted"><Languages className="h-3.5 w-3.5" /> Auto-detect language</span>
+                  <span className="flex items-center gap-1 text-xs text-muted"><Languages className="h-3.5 w-3.5" /> Language detected automatically</span>
                 ) : (
                   <select className="field w-auto py-1.5 text-sm" value={recLang} onChange={(e) => setRecLang(e.target.value as "hi-IN" | "en-IN")} aria-label="Recognition language" disabled={speech.listening}>
                     <option value="hi-IN">Hindi-English (hi-IN)</option>
@@ -227,16 +227,16 @@ function NewPrescription() {
           <div className="flex flex-col items-center gap-2 rounded-2xl bg-ivory-deep/60 px-4 py-6">
             <MicButton listening={speech.listening} disabled={micDisabled} level={speech.level} onClick={toggleMic} />
             <p className="text-center text-sm font-medium text-teal-950" aria-live="polite">
-              {!consent ? "Tick patient consent to enable the microphone"
+              {!consent ? "Tick the consent box above to turn on the microphone"
                 : speech.transcribing ? <span className="inline-flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" /> Transcribing…</span>
-                : speech.supported === false ? "Live speech isn't supported in this browser — type below"
+                : speech.supported === false ? "This browser can't take voice input. Type below instead."
                 : speech.listening ? (cloud ? `Recording ${fmtSeconds(speech.seconds ?? 0)} — tap to stop` : "Listening… tap to stop")
                 : "Tap to dictate"}
             </p>
             {cloud && (
               <p className="flex max-w-md items-start gap-1.5 text-center text-xs text-muted">
                 <Cloud className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                <span>Cloud transcription is on: after you stop, the recording is sent to ElevenLabs to be transcribed. Parchi does not store audio. Use synthetic speech only.</span>
+                <span>When you stop, the recording goes to ElevenLabs to be transcribed. Parchi never stores the audio.</span>
               </p>
             )}
             {speech.interim && <p className="max-w-md text-center text-sm italic text-muted">“{speech.interim}”</p>}
@@ -244,7 +244,7 @@ function NewPrescription() {
             <Button variant="secondary" onClick={playSample} className="border-emerald-300 bg-emerald-50 text-emerald-800">
               <PlayCircle className="h-5 w-5" /> Play sample dictation
             </Button>
-            <p className="text-center text-xs text-muted">Loads a scripted demo transcript. It is not live microphone input.</p>
+            <p className="text-center text-xs text-muted">Fills in a ready-made dictation so you can see the flow without speaking.</p>
           </div>
 
           {speech.error && (
@@ -271,18 +271,18 @@ function NewPrescription() {
               placeholder="Dictate, or type here: e.g. “Bukhar teen din se… Paracetamol 650 din mein teen baar…”"
             />
             {source === "elevenlabs" && stt && (
-              <p className="mt-1 text-xs text-muted">Verbatim transcription{stt.languageCode ? ` · detected language: ${stt.languageCode}` : ""}. Nothing was auto-corrected.</p>
+              <p className="mt-1 text-xs text-muted">Verbatim transcription{stt.languageCode ? ` · detected language: ${stt.languageCode}` : ""}. Nothing was corrected automatically.</p>
             )}
             {hasDevanagari(edited) && (
               <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
                 This transcript contains Devanagari, which is kept exactly as transcribed. The local draft parser will pick up medicine names and strengths written in English letters, but not frequency, food timing, duration or follow-up written in Devanagari (e.g. &ldquo;तीन बार&rdquo;). Those fields will be left empty and must be completed manually. Romanised Hinglish (&ldquo;teen baar&rdquo;) is fully parsed.
               </p>
             )}
-            {showErrors && !edited.trim() && <p className="mt-1 text-xs text-red-600">Add a transcript first — dictate, type, or load the sample.</p>}
+            {showErrors && !edited.trim() && <p className="mt-1 text-xs text-red-600">Add the dictation first: speak, type, or load the sample.</p>}
             {raw && (
               <div className="mt-2">
                 <button className="flex items-center gap-1 text-xs font-semibold text-muted" onClick={() => setShowRaw((s) => !s)}>
-                  <ChevronDown className={`h-3.5 w-3.5 transition ${showRaw ? "rotate-180" : ""}`} /> Original capture (preserved, read-only)
+                  <ChevronDown className={`h-3.5 w-3.5 transition ${showRaw ? "rotate-180" : ""}`} /> What was originally heard (kept as-is)
                 </button>
                 {showRaw && <p className="mt-1 rounded-lg bg-ivory-deep p-3 text-sm text-muted">{raw}</p>}
               </div>
@@ -292,30 +292,30 @@ function NewPrescription() {
           {aiAvailable && (
             <label className="mt-4 flex items-start gap-3 rounded-xl border border-line p-3 text-sm">
               <input type="checkbox" checked={useAi} onChange={(e) => setUseAi(e.target.checked)} className="mt-0.5 h-4 w-4 accent-emerald-600" />
-              <span><span className="flex items-center gap-1 font-semibold"><Sparkles className="h-4 w-4 text-emerald-600" /> Prepare prescription with AI</span><span className="text-muted">Understands Hindi, Marathi, English and mixed dictation. Sends this synthetic transcript (not patient details) to Google Gemini. If it fails, you&apos;ll be asked before continuing without AI.</span></span>
+              <span><span className="flex items-center gap-1 font-semibold"><Sparkles className="h-4 w-4 text-emerald-600" /> Prepare prescription with AI</span><span className="text-muted">Understands Hindi, Marathi, English and mixed dictation. Only the dictation is sent to Google Gemini, never the patient&apos;s details. If it fails, Parchi asks before going ahead without AI.</span></span>
             </label>
           )}
 
           {aiError && (
             <div role="alert" className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">
-              <p className="font-semibold">Prescription preparation did not succeed. No draft was created.</p>
+              <p className="font-semibold">Parchi couldn't prepare the draft. Nothing was created.</p>
               <p className="mt-1">{aiError}</p>
-              <p className="mt-1 text-xs">Your transcript is unchanged above.</p>
+              <p className="mt-1 text-xs">Your dictation above is untouched.</p>
               <div className="mt-2 flex flex-wrap gap-2">
                 <Button variant="secondary" className="px-3 py-1.5 text-xs" onClick={() => generate("auto")} disabled={busy}>Try again</Button>
                 <Button variant="secondary" className="px-3 py-1.5 text-xs" onClick={() => generate("local")} disabled={busy}>Continue without AI</Button>
               </div>
-              {hasDevanagari(edited) && <p className="mt-2 text-xs">Note: without AI, Devanagari frequency, timing and duration cannot be read; those fields will need manual entry.</p>}
+              {hasDevanagari(edited) && <p className="mt-2 text-xs">Without AI, frequency, timing and duration written in Devanagari can't be read. You'll fill those in yourself.</p>}
             </div>
           )}
           {genError && <p role="alert" className="mt-3 text-sm text-red-700">{genError}</p>}
-          {showErrors && !patientValid && <p className="mt-3 text-sm text-red-700">Complete the patient details in Step 1.</p>}
+          {showErrors && !patientValid && <p className="mt-3 text-sm text-red-700">Finish the patient details in step 1 first.</p>}
 
           <Button onClick={() => generate("auto")} disabled={busy || typing || speech.transcribing || speech.listening} className="mt-5 w-full py-3.5 text-base">
             {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Wand2 className="h-5 w-5" />}
-            {busy ? "Structuring your dictation…" : "Generate draft"}
+            {busy ? "Preparing the draft…" : "Prepare draft"}
           </Button>
-          <p className="mt-2 text-center text-xs text-muted">The draft is unverified until you review and confirm it.</p>
+          <p className="mt-2 text-center text-xs text-muted">Nothing is final until you review and approve the draft.</p>
         </Card>
       </div>
     </div>

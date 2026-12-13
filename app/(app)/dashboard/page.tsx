@@ -30,10 +30,10 @@ export default function Dashboard() {
         <div className="absolute -right-16 -top-16 h-64 w-64 rounded-full bg-emerald-400/20 blur-2xl" aria-hidden />
         <div className="absolute bottom-0 right-10 hidden text-[160px] font-display leading-none text-white/5 sm:block" aria-hidden>℞</div>
         <div className="relative max-w-2xl">
-          <p className="text-sm font-medium text-emerald-200">Namaste, {`Dr. Demo`} · OPD session</p>
+          <p className="text-sm font-medium text-emerald-200">Namaste, Doctor · today’s OPD</p>
           <h1 className="font-display mt-2 text-3xl font-semibold leading-tight sm:text-4xl">Bolkar likho. Samajhkar lo.</h1>
           <p className="mt-3 text-teal-100">
-            Dictate in Hindi-English. Parchi drafts the prescription, flags what is unclear, and waits for your confirmation before anything is printed or previewed for the patient.
+            Speak the prescription the way you already do, in Hindi, Marathi or English. Parchi drafts it, flags anything unclear, and waits for your approval before the patient gets a printout or a call.
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
             <LinkButton href="/new" variant="confirm" className="px-6 py-3 text-base">
@@ -57,7 +57,7 @@ export default function Dashboard() {
         <section>
           <SectionTitle eyebrow="Worklist" title="Prescriptions" />
           {db.prescriptions.length === 0 ? (
-            <Empty icon={<FileText className="h-6 w-6" />} title="No prescriptions yet" body="Start a new prescription and try the sample dictation." action={<LinkButton href="/new">New Prescription</LinkButton>} />
+            <Empty icon={<FileText className="h-6 w-6" />} title="No prescriptions yet" body="Start one now. You can dictate, or load a sample to see how it works." action={<LinkButton href="/new">New Prescription</LinkButton>} />
           ) : (
             <div className="space-y-3">
               {db.prescriptions.map((rx) => {
@@ -90,7 +90,7 @@ export default function Dashboard() {
 
         <aside className="space-y-6">
           <section>
-            <SectionTitle eyebrow="Synthetic" title="Today's patients" action={<Link href="/patients" className="text-sm font-semibold text-emerald-700 hover:underline">All patients</Link>} />
+            <SectionTitle eyebrow="Patients" title="Today's patients" action={<Link href="/patients" className="text-sm font-semibold text-emerald-700 hover:underline">All patients</Link>} />
             <div className="space-y-2">
               {db.patients.slice(0, 4).map((p) => (
                 <Card key={p.id} className="flex items-center justify-between gap-3 p-3.5">
@@ -112,14 +112,14 @@ export default function Dashboard() {
             </Card>
           )}
           <Card className="p-4 text-sm text-muted">
-            <p className="font-semibold text-teal-950">Demo data</p>
+            <p className="font-semibold text-teal-950">Sample patients</p>
             <p className="mt-1">
               {data.mode === "cloud"
-                ? "Stored in the shared synthetic cloud demo environment (Postgres). Reset restores the 3 seeded synthetic patients for every signed-in session."
-                : "Everything is stored only in this browser. Reset to restore the 3 seeded synthetic patients."}
+                ? "Saved in the shared clinic workspace, visible to everyone signed in. Reset brings back the 3 sample patients for everyone."
+                : "Saved in this browser only. Reset brings back the 3 sample patients."}
             </p>
             <Button variant="ghost" className="mt-2 -ml-2 px-2 py-1 text-xs" onClick={() => actions.resetDemo()}>
-              <RotateCcw className="h-3.5 w-3.5" /> Reset demo data
+              <RotateCcw className="h-3.5 w-3.5" /> Reset sample data
             </Button>
           </Card>
         </aside>

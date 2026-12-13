@@ -30,7 +30,7 @@ function LoginForm() {
 
   return (
     <form onSubmit={submit} className="w-full max-w-sm space-y-4 rounded-2xl border border-line bg-white p-6 shadow-sm">
-      <h1 className="font-display text-xl font-bold text-teal-950">Doctor login</h1>
+      <h1 className="font-display text-xl font-bold text-teal-950">Doctor sign-in</h1>
       <label className="block text-sm font-medium text-teal-900">
         Passcode
         <input
@@ -44,7 +44,7 @@ function LoginForm() {
       </label>
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       <button disabled={busy || !passcode} className="w-full rounded-xl bg-teal-900 px-4 py-2 font-medium text-white disabled:opacity-50">
-        {busy ? "Checking…" : "Log in"}
+        {busy ? "Checking…" : "Sign in"}
       </button>
     </form>
   );

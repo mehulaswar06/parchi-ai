@@ -69,7 +69,7 @@ export function Empty({ icon, title, body, action }: { icon: ReactNode; title: s
   );
 }
 
-export function Loading({ label = "Loading synthetic records…" }: { label?: string }) {
+export function Loading({ label = "Loading…" }: { label?: string }) {
   return (
     <div className="space-y-4" aria-busy="true" aria-live="polite">
       <span className="sr-only">{label}</span>

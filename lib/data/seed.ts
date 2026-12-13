@@ -9,11 +9,11 @@ import { proposeSchedule, type MedicationSchedule } from "../schedule/engine";
 export function seedData(nowMs = Date.now()): { patients: Patient[]; prescriptions: Prescription[]; revisions: PrescriptionRevision[]; schedules: MedicationSchedule[] } {
   const hoursAgo = (h: number) => new Date(nowMs - h * 3600_000).toISOString();
   const patients: Patient[] = [
-    { id: "p-sunita", name: "Sunita Devi (Synthetic)", age: 42, sex: "F", language: "hi", phone: "+91 90000 00001", consent: true, communicationConsent: true, seeded: true, createdAt: hoursAgo(30), updatedAt: hoursAgo(30) },
-    { id: "p-ramesh", name: "Ramesh Patil (Synthetic)", age: 58, sex: "M", language: "mr", phone: "+91 90000 00002", consent: true, communicationConsent: true, seeded: true, createdAt: hoursAgo(28), updatedAt: hoursAgo(28) },
-    { id: "p-asha", name: "Asha Kumari (Synthetic)", age: 27, sex: "F", language: "hi", phone: "", consent: false, communicationConsent: false, seeded: true, createdAt: hoursAgo(2), updatedAt: hoursAgo(2) },
+    { id: "p-sunita", name: "Sunita Devi", age: 42, sex: "F", language: "hi", phone: "+91 90000 00001", consent: true, communicationConsent: true, seeded: true, createdAt: hoursAgo(30), updatedAt: hoursAgo(30) },
+    { id: "p-ramesh", name: "Ramesh Patil", age: 58, sex: "M", language: "mr", phone: "+91 90000 00002", consent: true, communicationConsent: true, seeded: true, createdAt: hoursAgo(28), updatedAt: hoursAgo(28) },
+    { id: "p-asha", name: "Asha Kumari", age: 27, sex: "F", language: "hi", phone: "", consent: false, communicationConsent: false, seeded: true, createdAt: hoursAgo(2), updatedAt: hoursAgo(2) },
   ];
-  // One confirmed and one pending seeded record so the dashboard isn't empty. Both are clearly marked synthetic.
+  // One confirmed and one pending seeded record so the dashboard isn't empty. Both are marked as samples.
   const confirmedText = "Khansi aur sardi do din se. Cetirizine 10 mg ek goli raat ko khane ke baad, paanch din. Bhaap lena. Teen din baad dikhana.";
   const c = parseTranscript(confirmedText);
   const fp = fingerprint(c.draft);

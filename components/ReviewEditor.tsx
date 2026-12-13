@@ -206,7 +206,7 @@ export function ReviewEditor({ rx, patient, onIssued }: { rx: Prescription; pati
         )}
 
         <Card className="p-5">
-          {rx.reconfirmRequired && <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900">The draft was changed after review — check it again before confirming.</p>}
+          {rx.reconfirmRequired && <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900">The draft changed after you reviewed it. Please check it again before approving.</p>}
           <label className="mb-4 flex items-start gap-3 text-sm">
             <input type="checkbox" className="mt-0.5 h-5 w-5 accent-emerald-600" checked={reviewed} disabled={block.length > 0} onChange={(e) => setReviewed(e.target.checked)} />
             <span>I have checked every field against my dictation. This is my prescription.</span>
@@ -222,9 +222,9 @@ export function ReviewEditor({ rx, patient, onIssued }: { rx: Prescription; pati
             </div>
           )}
           <p className="mt-2 text-center text-xs text-muted">
-            {block.length > 0 ? `${block.length} blocker(s) must be resolved first.` : !reviewed ? "Tick the review checkbox to enable." : `Signs as ${DEMO_DOCTOR.name}.`}
+            {block.length > 0 ? `Resolve ${block.length} issue${block.length > 1 ? "s" : ""} first.` : !reviewed ? "Tick the review box to enable this." : `Signs as ${DEMO_DOCTOR.name}.`}
           </p>
-          <p className="mt-2 text-center text-[11px] text-muted">Demo confirmation record — not a legally valid electronic signature.</p>
+          <p className="mt-2 text-center text-[11px] text-muted">This approval record is not a legal electronic signature.</p>
         </Card>
       </div>
     </div>
@@ -400,7 +400,7 @@ function IssuesPanel({ block, warnings, onAck }: { block: Issue[]; warnings: Iss
     <div className="space-y-3">
       {block.length > 0 && (
         <div className="rounded-2xl border border-red-200 bg-red-50 p-4" role="region" aria-label="Blockers">
-          <p className="mb-2 flex items-center gap-2 text-sm font-bold text-red-800"><AlertOctagon className="h-4 w-4" /> {block.length} blocker{block.length > 1 ? "s" : ""} — must be resolved</p>
+          <p className="mb-2 flex items-center gap-2 text-sm font-bold text-red-800"><AlertOctagon className="h-4 w-4" /> {block.length} issue{block.length > 1 ? "s" : ""} to resolve before you can approve</p>
           <ul className="space-y-1.5 text-sm text-red-900">
             {block.map((i) => (
               <li key={i.key} className="flex items-start justify-between gap-2">
@@ -650,7 +650,7 @@ function QuantityDelta({ preview }: { preview: EditPreview }) {
 function TranscriptCard({ rx }: { rx: Prescription }) {
   return (
     <Card className="p-5">
-      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Source dictation · {{ sample: "sample transcript (scripted, not speech recognition)", microphone: "browser speech recognition", elevenlabs: `ElevenLabs${rx.stt ? ` · ${rx.stt.model}${rx.stt.languageCode ? ` · ${rx.stt.languageCode}` : ""}` : ""}`, typed: "typed" }[rx.source]}</p>
+      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Source dictation · {{ sample: "sample dictation", microphone: "browser speech recognition", elevenlabs: `ElevenLabs${rx.stt ? ` · ${rx.stt.model}${rx.stt.languageCode ? ` · ${rx.stt.languageCode}` : ""}` : ""}`, typed: "typed" }[rx.source]}</p>
       <p className="leading-relaxed text-teal-950">“{rx.transcriptEdited}”</p>
       {rx.transcriptRaw !== rx.transcriptEdited && (
         <details className="mt-3 text-sm text-muted">

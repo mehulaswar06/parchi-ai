@@ -1,10 +1,13 @@
 import Link from "next/link";
 import {
-  AlertTriangle, ArrowDown, ArrowRight, BadgeCheck, Check, CheckCircle2, Cloud, Code2, Container, FileText, Languages,
-  MessageCircle, Mic, PhoneCall, Play, Server, ShieldCheck, Sparkles, UserRound, Volume2,
+  AlertTriangle, ArrowRight, BadgeCheck, Check, Cloud, Code2, Container, FileText,
+  MessageCircle, Mic, Signal, X, PhoneCall, Play, Server, ShieldCheck, Sparkles, Volume2,
 } from "lucide-react";
 import { BrandMark } from "@/components/landing/BrandMark";
 import { LandingNav } from "@/components/landing/LandingNav";
+import { HeroLines } from "@/components/landing/HeroLines";
+import { PrescriptionStory } from "@/components/landing/story/PrescriptionStory";
+import { handFace, ledFace, signFace, textFace } from "./landing-fonts";
 
 export const metadata = {
   title: "Parchi — The doctor speaks. The patient understands.",
@@ -14,7 +17,20 @@ const REPO = "https://github.com/mehulaswar06/parchi-ai";
 
 /* ---------------------------------- primitives ---------------------------------- */
 
-function Wave({ bars = 28, tone = "bg-jade", height = "h-10", seed = 3 }: { bars?: number; tone?: string; height?: string; seed?: number }) {
+type Tone = "today" | "parchi" | "cobalt";
+const TONE_TEXT: Record<Tone, string> = { today: "text-sindoor", parchi: "text-peacock", cobalt: "text-neel" };
+
+/** A section heading set like a line's name board: a stub of the line, then the words. */
+function LineHeading({ tone, children, light = false, id }: { tone: Tone; children: React.ReactNode; light?: boolean; id?: string }) {
+  return (
+    <h2 id={id} className={`flex items-start gap-4 font-sign text-[clamp(2.1rem,4.4vw,3.75rem)] font-bold leading-[1.02] tracking-[-0.015em] [font-stretch:88%] [text-wrap:balance] ${light ? "text-kohl" : "text-kohl"}`}>
+      <span className={`mt-[0.42em] inline-block h-2.5 w-10 shrink-0 rounded-full sm:w-14 ${TONE_TEXT[tone]} ${tone === "today" ? "track-dash-x" : "track-solid"}`} aria-hidden />
+      <span>{children}</span>
+    </h2>
+  );
+}
+
+function Wave({ bars = 28, tone = "bg-peacock", height = "h-10", seed = 3 }: { bars?: number; tone?: string; height?: string; seed?: number }) {
   return (
     <div className={`wave flex items-center gap-[3px] ${height}`} aria-hidden>
       {Array.from({ length: bars }).map((_, i) => (
@@ -24,39 +40,61 @@ function Wave({ bars = 28, tone = "bg-jade", height = "h-10", seed = 3 }: { bars
   );
 }
 
-function Eyebrow({ children, light = false }: { children: React.ReactNode; light?: boolean }) {
-  return <p className={`text-[12px] font-semibold uppercase tracking-[0.22em] ${light ? "text-[#7fd3bd]" : "text-jade"}`}>{children}</p>;
-}
-
-function H2({ children, light = false, className = "" }: { children: React.ReactNode; light?: boolean; className?: string }) {
-  return <h2 className={`font-display text-[clamp(2.1rem,4.6vw,3.9rem)] font-semibold leading-[1.04] tracking-[-0.02em] ${light ? "text-cream" : "text-forest"} ${className}`}>{children}</h2>;
-}
-
-function Pill({ children, tone = "sage" }: { children: React.ReactNode; tone?: "sage" | "amber" | "red" | "jade" | "dark" }) {
+/** Signage tag: condensed caps on a flat plate. */
+function Tag({ children, tone = "plain" }: { children: React.ReactNode; tone?: "plain" | "signal" | "parchi" | "led" | "ghost" }) {
   const t = {
-    sage: "bg-sage text-forest",
-    amber: "bg-[#fff4d6] text-[#7a5300]",
-    red: "bg-[#fde8e6] text-[#9b2c1f]",
-    jade: "bg-jade text-white",
-    dark: "bg-white/10 text-cream",
+    plain: "bg-paper-deep text-kohl",
+    signal: "bg-sindoor-deep text-paper-raised",
+    parchi: "bg-peacock text-paper-raised",
+    led: "bg-haldi text-kohl",
+    ghost: "border border-kohl/20 text-kohl",
   }[tone];
-  return <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ${t}`}>{children}</span>;
+  return <span className={`inline-flex items-center gap-1 rounded-[4px] px-2 py-1 font-sign text-[12px] font-semibold uppercase leading-none tracking-[0.05em] [font-stretch:90%] ${t}`}>{children}</span>;
 }
 
-function Panel({ className = "", children }: { className?: string; children: React.ReactNode }) {
-  return <div className={`rounded-[22px] border hairline bg-white soft-shadow ${className}`}>{children}</div>;
+/** Porcelain plate laid on enamel. Depth comes from overlap, never from soft shadow. */
+function Plate({ className = "", children }: { className?: string; children: React.ReactNode }) {
+  return <div className={`rounded-[14px] bg-paper-raised text-kohl ${className}`}>{children}</div>;
+}
+
+/** Station name board: Devanagari over English, as on Indian metro and hospital signs. */
+function StationName({ hi, en, light = false }: { hi: string; en: string; light?: boolean }) {
+  return (
+    <h3>
+      <span lang="hi" className={`block font-sign text-[15px] font-medium leading-tight ${light ? "text-dusk" : "text-dusk"}`}>{hi}</span>
+      <span className={`mt-1 block font-sign text-[clamp(1.6rem,2.6vw,2.2rem)] font-bold leading-[1.05] [font-stretch:90%] ${light ? "text-kohl" : "text-kohl"}`}>{en}</span>
+    </h3>
+  );
+}
+
+/** A vertical run of the line with one stop on it. */
+function Track({ tone, kind = "stop", last = false }: { tone: Tone; kind?: "stop" | "interchange" | "suspended" | "terminus"; last?: boolean }) {
+  const dashed = tone === "today";
+  return (
+    <div className="relative w-9 shrink-0" aria-hidden>
+      {!last && <span className={`absolute left-[14px] top-4 h-[calc(100%+3.5rem)] w-2 ${TONE_TEXT[tone]} ${dashed ? "track-dash-y" : "track-solid"}`} />}
+      {kind === "interchange" ? (
+        <span className="absolute left-0 top-0 grid h-9 w-9 place-items-center rounded-full border-[6px] border-peacock bg-paper-raised"><span className="h-3 w-3 rounded-full bg-paper" /></span>
+      ) : kind === "suspended" ? (
+        <span className="absolute left-[3px] top-1 grid h-[30px] w-[30px] place-items-center rounded-[6px] bg-sindoor-deep text-paper-raised"><X className="h-5 w-5" strokeWidth={3} /></span>
+      ) : (
+        <span className={`absolute left-[5px] top-1 h-[26px] w-[26px] rounded-full border-[6px] ${tone === "today" ? "border-sindoor" : tone === "cobalt" ? "border-neel" : "border-peacock"} ${kind === "terminus" ? "bg-peacock" : "bg-paper-raised"}`} />
+      )}
+    </div>
+  );
 }
 
 /* ---------------------------------- page ---------------------------------- */
 
 export default function Landing() {
   return (
-    <div className="landing min-h-screen overflow-x-clip">
+    <div className={`${signFace.variable} ${textFace.variable} ${ledFace.variable} ${handFace.variable} landing min-h-screen overflow-x-clip`}>
       <LandingNav />
       <main>
-        <Hero />
-        <Problem />
-        <Journey />
+        <PrescriptionStory />
+        <HeroLines />
+        <TodaysLine />
+        <ParchiLine />
         <Delivery />
         <Continuity />
         <WhyVoice />
@@ -70,227 +108,180 @@ export default function Landing() {
   );
 }
 
-/* ---------------------------------- 2. hero ---------------------------------- */
+/* ---------------------------------- today's line ---------------------------------- */
 
-function Hero() {
+function Scrawl() {
   return (
-    <section className="relative">
-      <div className="grain pointer-events-none absolute inset-0 opacity-60 [mask-image:linear-gradient(to_bottom,black,transparent_85%)]" aria-hidden />
-      <div className="relative mx-auto grid max-w-7xl items-center gap-14 px-5 pb-20 pt-10 sm:px-8 lg:grid-cols-[1.05fr_1fr] lg:pb-28 lg:pt-16">
-        <div>
-          <div className="rise"><Eyebrow>Built for Bharat. Powered by voice.</Eyebrow></div>
-          <h1 className="rise rise-2 mt-5 font-display text-[clamp(2.8rem,6.6vw,5.6rem)] font-semibold leading-[0.98] tracking-[-0.03em] text-forest">
-            The doctor speaks.
-            <br />
-            <span className="text-jade">The patient understands.</span>
-          </h1>
-          <p className="rise rise-3 mt-7 max-w-xl text-lg leading-relaxed text-mute sm:text-xl">
-            Parchi transforms a doctor&apos;s spoken instructions into a clear, doctor-approved prescription and understandable audio in the patient&apos;s preferred language.
-          </p>
-          <div className="rise rise-4 mt-9 flex flex-wrap items-center gap-3">
-            <Link href="/dashboard" className="group inline-flex items-center gap-2 rounded-full bg-forest px-7 py-4 text-base font-semibold text-cream shadow-[0_18px_40px_-18px_rgb(16_61_59/0.7)] transition hover:bg-jade focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-jade/30">
-              Experience Parchi <ArrowRight className="h-5 w-5 transition group-hover:translate-x-0.5" aria-hidden />
-            </Link>
-            <a href="#how-it-works" className="inline-flex items-center gap-2 rounded-full border hairline bg-white/60 px-6 py-4 text-base font-semibold text-forest transition hover:bg-white">
-              See how it works <ArrowDown className="h-4 w-4" aria-hidden />
-            </a>
-          </div>
-          <p className="mt-8 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-mute">
-            <Languages className="h-4 w-4 text-jade" aria-hidden />
-            <span className="font-medium text-forest">Hindi</span>·<span className="font-medium text-forest">Marathi</span>·<span className="font-medium text-forest">English</span>·<span className="font-medium text-forest">Hinglish</span>
-          </p>
-        </div>
-
-        <HeroComposition />
-      </div>
-    </section>
-  );
-}
-
-function HeroComposition() {
-  return (
-    <div className="relative mx-auto w-full max-w-[560px]" aria-label="Illustrative product preview">
-      {/* connector */}
-      <svg className="pointer-events-none absolute left-[46px] top-[118px] hidden h-[calc(100%-220px)] w-8 sm:block" viewBox="0 0 20 300" preserveAspectRatio="none" aria-hidden>
-        <path d="M10 0 V300" stroke="#00866A" strokeWidth="2" fill="none" className="flow-line" opacity="0.5" />
+    <figure className="w-full max-w-[340px] -rotate-[1.5deg]">
+      <svg viewBox="0 0 320 210" className="w-full" role="img" aria-label="A hurried handwritten prescription slip that cannot be read">
+        <rect x="1" y="1" width="318" height="208" rx="6" fill="#fffdf6" stroke="#d9d2c0" />
+        <line x1="16" y1="44" x2="304" y2="44" stroke="#c8c0aa" strokeWidth="1" />
+        <text x="18" y="32" fontFamily="var(--nf-sign)" fontSize="20" fontWeight="700" fill="#26357d">℞</text>
+        <path d="M44 30 q6 -14 12 -2 t10 -4 t9 6 t12 -10 t8 8 q6 6 14 -8 t10 4" fill="none" stroke="#26357d" strokeWidth="1.8" strokeLinecap="round" />
+        <g fill="none" stroke="#26357d" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M22 74 q4 -16 10 0 q3 8 8 -6 t9 2 q5 -12 11 0 t7 -2 l6 6 q8 -18 16 -2 t12 -6 t10 6 q4 6 12 -10" />
+          <path d="M150 70 q6 -12 12 2 t8 -6 t12 4" />
+          <path d="M206 72 l10 0 m6 0 l10 0 m6 0 l10 0" />
+          <path d="M26 112 q5 -14 12 -1 t9 -5 q6 10 12 -6 t14 4 q4 -10 10 2 t10 -4 l8 4 q6 -12 12 0" />
+          <path d="M168 108 q6 -10 12 2 q4 -8 10 -2" />
+          <path d="M214 110 q10 -6 20 0 t20 -2" />
+          <path d="M30 150 q8 -14 14 0 t12 -4 t10 4 q6 -12 14 -2 t10 0" />
+          <path d="M150 148 q8 -10 16 0 t14 -4 t12 6" />
+          <path d="M210 182 q16 -22 34 -4 t30 -10 q10 -4 20 8" />
+        </g>
       </svg>
-
-      {/* Card 1 — doctor speaks */}
-      <Panel className="rise rise-2 relative p-5 sm:w-[82%]">
-        <div className="flex items-center justify-between">
-          <span className="flex items-center gap-2 text-[13px] font-semibold text-forest"><span className="grid h-9 w-9 place-items-center rounded-full bg-forest text-cream"><Mic className="h-4 w-4" /></span>Doctor speaks</span>
-          <Pill tone="sage"><span className="h-1.5 w-1.5 rounded-full bg-jade" />Hinglish</Pill>
-        </div>
-        <div className="mt-4"><Wave bars={34} height="h-9" /></div>
-        <p className="mt-3 font-display text-[17px] italic text-forest">&ldquo;Bukhar teen din se hai… Paracetamol 650, din mein teen baar…&rdquo;</p>
-      </Panel>
-
-      {/* Card 2 — Parchi understands */}
-      <Panel className="rise rise-3 relative mt-4 p-5 sm:ml-[12%]">
-        <div className="flex items-center justify-between">
-          <span className="flex items-center gap-2 text-[13px] font-semibold text-forest"><span className="grid h-9 w-9 place-items-center rounded-full bg-sage text-forest"><FileText className="h-4 w-4" /></span>Parchi understands</span>
-          <Pill tone="amber">Unverified draft</Pill>
-        </div>
-        <div className="mt-4 rounded-2xl border hairline">
-          <div className="flex items-center justify-between border-b hairline px-4 py-3">
-            <div><p className="font-semibold text-forest">Paracetamol</p><p className="text-xs text-mute">650 · Three times a day</p></div>
-            <Pill tone="sage"><BadgeCheck className="h-3 w-3" />Catalog match</Pill>
-          </div>
-          <div className="flex items-center justify-between px-4 py-3 text-sm">
-            <span className="text-mute">Dose</span>
-            <Pill tone="red"><AlertTriangle className="h-3 w-3" />Missing — doctor to add</Pill>
-          </div>
-        </div>
-        <p className="mt-3 flex items-center gap-2 text-xs font-medium text-forest"><ShieldCheck className="h-4 w-4 text-jade" />Doctor review checkpoint before anything reaches the patient</p>
-      </Panel>
-
-      {/* Card 3 — patient listens */}
-      <div className="rise rise-4 relative mt-4 rounded-[22px] bg-forest p-5 text-cream shadow-[0_30px_60px_-30px_rgb(16_61_59/0.8)] sm:w-[86%]">
-        <div className="flex items-center justify-between">
-          <span className="flex items-center gap-2 text-[13px] font-semibold"><span className="grid h-9 w-9 place-items-center rounded-full bg-jade text-white"><Volume2 className="h-4 w-4" /></span>Patient listens</span>
-          <Pill tone="dark">मराठी</Pill>
-        </div>
-        <div className="mt-4 flex items-center gap-3">
-          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-cream text-forest"><Play className="h-4 w-4 translate-x-px" /></span>
-          <Wave bars={30} tone="bg-[#7fd3bd]" height="h-8" seed={9} />
-        </div>
-        <p className="mt-3 text-[15px] leading-snug text-cream/90" lang="mr">पहिले औषध: पॅरासिटामॉल… दिवसातून तीन वेळा.</p>
-        <p className="mt-2 flex items-center gap-1.5 text-xs text-[#a9d9cb]"><CheckCircle2 className="h-3.5 w-3.5" />Only doctor-approved instructions</p>
-      </div>
-      <p className="mt-4 text-center text-xs text-mute">Illustrative preview of the product flow.</p>
-    </div>
+      <figcaption className="mt-2 text-[13px] text-dusk">Illustration.</figcaption>
+    </figure>
   );
 }
 
-/* ---------------------------------- 3. problem ---------------------------------- */
-
-function Problem() {
-  const steps = ["Doctor writes", "Patient receives paper", "Patient reaches home", "Patient struggles to remember"];
+function Quote({ who, role, text, dark = false }: { who: string; role: string; text: string; dark?: boolean }) {
   return (
-    <section className="border-t hairline bg-white">
+    <figure className={`max-w-md rounded-[14px] p-6 sm:p-7 ${dark ? "bg-paper text-kohl" : "bg-paper-deep text-kohl"}`}>
+      <blockquote className="font-sign text-[clamp(1.5rem,2.6vw,2rem)] font-semibold leading-tight [font-stretch:92%]">&ldquo;{text}&rdquo;</blockquote>
+      <figcaption className={`mt-4 text-[15px] ${dark ? "text-dusk" : "text-dusk"}`}><span className="font-semibold">{who}</span>, {role}. <span className="opacity-80">Composite persona.</span></figcaption>
+    </figure>
+  );
+}
+
+function TodaysLine() {
+  const stops: { hi: string; en: string; tag: string; body: React.ReactNode; art: React.ReactNode; kind?: "suspended" }[] = [
+    {
+      hi: "ओपीडी की कतार", en: "The OPD queue", tag: "Overcrowded",
+      body: <>A doctor at a PHC, CHC or district-hospital OPD may see 80–150 patients a day. Typing into an EMR costs time the doctor doesn&apos;t have, and explaining every instruction to every patient costs more.</>,
+      art: <Quote who="Dr. Sharma" role="doctor at a busy Primary Health Centre" text="Bahut patients hain, type karne ka time nahi hai." dark />,
+    },
+    {
+      hi: "जल्दी में लिखी पर्ची", en: "Written in seconds", tag: "Illegible",
+      body: <>So the prescription is handwritten in a rush. Medicine names run together, and the dose, the timing and the duration end up as a few strokes of the pen.</>,
+      art: <Scrawl />,
+    },
+    {
+      hi: "केमिस्ट काउंटर", en: "Read by someone else", tag: "Misread",
+      body: <>At the chemist, someone else has to decode that slip. A guess at a look-alike name, or at a different strength, can reach the patient without anyone noticing.</>,
+      art: (
+        <div className="w-full max-w-sm rounded-[14px] bg-paper-deep p-5">
+          <div className="flex flex-wrap items-center gap-2 font-sign text-xl font-bold text-kohl [font-stretch:90%]">
+            Tab. P<span className="tracking-[-0.1em] text-dusk">~~~</span>l
+            <span className="rounded-[4px] border-2 border-dashed border-sindoor px-2 text-sindoor">650?</span>
+            <span className="rounded-[4px] border-2 border-dashed border-sindoor px-2 text-sindoor">500?</span>
+          </div>
+          <p className="mt-3 text-[15px] text-dusk">Dose pattern: <span className="font-semibold text-kohl">1 – ? – 1</span>. Days: <span className="font-semibold text-kohl">?</span></p>
+        </div>
+      ),
+    },
+    {
+      hi: "घर पर", en: "Back at home", tag: "Forgotten",
+      body: <>Many patients don&apos;t read English. Once home, what the doctor said is gone: how many tablets, when, before food or after, and for how many days.</>,
+      art: <Quote who="Sunita" role="a patient who prefers Marathi" text="Yeh goli kab leni hai?" />,
+    },
+    {
+      hi: "कोई फॉलो-अप नहीं", en: "No one checks back", tag: "Line suspended", kind: "suspended",
+      body: <>Doses are missed or taken wrong, and the patient doesn&apos;t get better. The clinic only finds out at the next visit, if there is one.</>,
+      art: (
+        <div className="w-full max-w-sm rounded-[14px] bg-sindoor-deep p-6 text-paper-raised">
+          <p className="font-sign text-[clamp(1.6rem,2.8vw,2.2rem)] font-bold leading-[1.05] [font-stretch:88%]">Line suspended between clinic and home.</p>
+        </div>
+      ),
+    },
+  ];
+  return (
+    <section id="todays-line" className="scroll-mt-16 bg-paper-raised text-kohl">
       <div className="mx-auto max-w-7xl px-5 py-24 sm:px-8 lg:py-32">
-        <div className="reveal max-w-3xl">
-          <Eyebrow>The human problem</Eyebrow>
-          <H2 className="mt-4">A prescription written.<br /><span className="text-mute">A patient still confused.</span></H2>
+        <div className="reveal max-w-4xl">
+          <LineHeading tone="today">A prescription written. <span className="text-dusk">A patient still confused.</span></LineHeading>
         </div>
-
-        <div className="mt-16 grid gap-6 lg:grid-cols-2">
-          <Persona
-            initial="S" name="Dr. Sharma" role="Doctor at a busy Primary Health Centre"
-            quote="Bahut patients hain, type karne ka time nahi hai."
-            body="A crowded OPD leaves little time for documentation — and even less for explaining every instruction to every patient."
-          />
-          <Persona
-            initial="S" name="Sunita" role="Patient who prefers Marathi"
-            quote="Yeh goli kab leni hai?"
-            body="Written instructions in another language, with unfamiliar medical terms, are easy to forget once she is back home."
-            dark
-          />
-        </div>
-
-        <ol className="reveal mt-16 grid gap-3 sm:grid-cols-4">
-          {steps.map((s, i) => (
-            <li key={s} className="relative rounded-2xl border hairline bg-cream p-5">
-              <span className="font-display text-3xl font-semibold text-jade/70">{String(i + 1).padStart(2, "0")}</span>
-              <p className={`mt-3 font-medium ${i === 3 ? "text-[#9b2c1f]" : "text-forest"}`}>{s}</p>
-              {i < 3 && <ArrowRight className="absolute -right-3 top-1/2 z-10 hidden h-5 w-5 -translate-y-1/2 rounded-full bg-white text-mute sm:block" aria-hidden />}
+        <ol className="mt-16 space-y-14 lg:mt-20">
+          {stops.map((s, i) => (
+            <li key={s.en} className="reveal flex gap-5 sm:gap-8">
+              <Track tone="today" kind={s.kind ?? "stop"} last={i === stops.length - 1} />
+              <div className="grid flex-1 gap-6 lg:grid-cols-[1fr_1fr] lg:gap-16">
+                <div>
+                  <StationName hi={s.hi} en={s.en} />
+                  <p className="mt-3"><Tag tone="signal">{s.tag}</Tag></p>
+                  <p className="mt-4 max-w-[52ch] text-[17px] leading-relaxed text-dusk sm:text-lg">{s.body}</p>
+                </div>
+                <div className="flex lg:justify-end">{s.art}</div>
+              </div>
             </li>
           ))}
         </ol>
-
-        <p className="reveal mx-auto mt-16 max-w-3xl text-center font-display text-[clamp(1.5rem,2.8vw,2.3rem)] leading-snug text-forest">
-          The problem is not just writing prescriptions. <span className="text-jade">It is making sure patients understand them.</span>
+        <p className="reveal mx-auto mt-24 max-w-3xl text-center font-sign text-[clamp(1.6rem,3vw,2.5rem)] font-semibold leading-[1.15] [font-stretch:92%] [text-wrap:balance]">
+          The problem is not just writing prescriptions. <span className="text-peacock-deep">It is making sure patients understand them.</span>
         </p>
       </div>
     </section>
   );
 }
 
-function Persona({ initial, name, role, quote, body, dark = false }: { initial: string; name: string; role: string; quote: string; body: string; dark?: boolean }) {
+/* ---------------------------------- the parchi line ---------------------------------- */
+
+function ParchiLine() {
+  const stops: { hi: string; en: string; body: React.ReactNode; visual: React.ReactNode; kind?: "interchange" | "terminus" }[] = [
+    {
+      hi: "दर्ज करो", en: "Patient details, language and consent.", visual: <RegisterVisual />,
+      body: <><p>The clinic captures the patient&apos;s name, age and preferred language: Hindi or Marathi.</p><p>Recording consent is a required checkbox. The microphone stays switched off until it is given.</p></>,
+    },
+    {
+      hi: "बोलो", en: "The doctor speaks naturally.", visual: <BoloVisual />,
+      body: <><p>No forms, no typing. The doctor dictates the way they already talk: in Hindi, Hinglish or English.</p><p>ElevenLabs speech recognition converts the spoken words into text, preserving medicine names and numbers exactly as said.</p></>,
+    },
+    {
+      hi: "समझो", en: "Parchi structures what was said.", visual: <SamjhoVisual />,
+      body: <><p>Google Gemini extracts complaint, medicines, strength, frequency, food timing, duration and follow-up into a structured draft.</p><p><strong className="font-semibold text-kohl">Parchi extracts what the doctor said. It does not invent what they didn&apos;t.</strong> Anything missing stays empty and is flagged for the doctor.</p></>,
+    },
+    {
+      hi: "जाँच करो", en: "The doctor stays in control.", visual: <VerifyVisual />, kind: "interchange",
+      body: <><p>Corrections are spoken too. Parchi shows exactly which field will change, before and after, and waits for the doctor to approve it.</p><p>Nothing is final until the doctor confirms and signs. Any later edit invalidates the confirmation.</p><p className="text-[15px] text-dusk/85">An example to show the flow, not a treatment recommendation.</p></>,
+    },
+    {
+      hi: "बनाओ", en: "A prescription to print. A message to hear.", visual: <GenerateVisual />,
+      body: <><p>From the confirmed prescription, Parchi creates a printable A5 prescription and a spoken patient message in Hindi or Marathi.</p><p>Both outputs come only from what the doctor approved, never from the unverified draft.</p></>,
+    },
+    {
+      hi: "सुनो", en: "The patient listens, in their own language.", visual: <SunoVisual />, kind: "terminus",
+      body: <><p>The same approved instructions can reach patients through the channel that suits them.</p><p><strong className="font-semibold text-kohl">Parchi Suno</strong> calls any phone, even a basic one, and plays the instructions after the patient enters their PIN. <strong className="font-semibold text-kohl">WhatsApp</strong> for smartphones is coming soon.</p></>,
+    },
+  ];
   return (
-    <figure className={`reveal relative overflow-hidden rounded-[28px] p-8 sm:p-10 ${dark ? "bg-forest text-cream" : "border hairline bg-cream text-forest"}`}>
-      <div className="flex items-center gap-4">
-        <span className={`grid h-14 w-14 place-items-center rounded-full font-display text-2xl font-semibold ${dark ? "bg-jade text-white" : "bg-forest text-cream"}`}>{initial}</span>
-        <figcaption>
-          <p className="font-display text-2xl font-semibold">{name}</p>
-          <p className={`text-sm ${dark ? "text-cream/70" : "text-mute"}`}>{role}</p>
-        </figcaption>
-      </div>
-      <blockquote className="mt-8 font-display text-[clamp(1.6rem,3vw,2.4rem)] leading-tight">&ldquo;{quote}&rdquo;</blockquote>
-      <p className={`mt-5 max-w-md leading-relaxed ${dark ? "text-cream/75" : "text-mute"}`}>{body}</p>
-      <p className={`mt-6 text-[11px] uppercase tracking-[0.18em] ${dark ? "text-cream/45" : "text-mute/70"}`}>Illustrative persona</p>
-    </figure>
-  );
-}
-
-/* ---------------------------------- 4. journey ---------------------------------- */
-
-function Step({ n, eyebrow, title, children, visual, flip = false }: { n: string; eyebrow: string; title: string; children: React.ReactNode; visual: React.ReactNode; flip?: boolean }) {
-  return (
-    <div className="reveal grid items-center gap-10 py-14 lg:grid-cols-2 lg:gap-20 lg:py-20">
-      <div className={flip ? "lg:order-2" : ""}>
-        <div className="flex items-baseline gap-4">
-          <span className="font-display text-[clamp(4rem,8vw,7rem)] font-semibold leading-none tracking-[-0.04em] text-jade/25">{n}</span>
-          <span className="text-[12px] font-semibold uppercase tracking-[0.22em] text-jade">{eyebrow}</span>
+    <section id="how-it-works" className="scroll-mt-16 bg-paper">
+      <div id="for-doctors" className="mx-auto max-w-7xl scroll-mt-16 px-5 py-24 sm:px-8 lg:py-32">
+        <div className="reveal max-w-4xl">
+          <LineHeading tone="parchi" light>One conversation. <span className="text-peacock">From consultation to understanding.</span></LineHeading>
         </div>
-        <h3 className="mt-2 font-display text-[clamp(1.8rem,3.2vw,2.7rem)] font-semibold leading-tight text-forest">{title}</h3>
-        <div className="mt-5 max-w-lg space-y-3 text-[17px] leading-relaxed text-mute">{children}</div>
-      </div>
-      <div className={flip ? "lg:order-1" : ""}>{visual}</div>
-    </div>
-  );
-}
-
-function Journey() {
-  return (
-    <section id="how-it-works" className="scroll-mt-20 bg-cream">
-      <div className="mx-auto max-w-7xl px-5 pt-24 sm:px-8 lg:pt-32">
-        <div className="reveal max-w-3xl">
-          <Eyebrow>The complete product journey</Eyebrow>
-          <H2 className="mt-4">One conversation.<br /><span className="text-jade">From consultation to understanding.</span></H2>
-        </div>
-
-        <div id="for-doctors" className="scroll-mt-24 divide-y divide-forest/10">
-          <Step n="01" eyebrow="Register" title="Patient details, language and consent." visual={<RegisterVisual />}>
-            <p>The clinic captures the patient&apos;s name, age and preferred language — Hindi or Marathi.</p>
-            <p>Recording consent is a required checkbox. The microphone stays switched off until it is given.</p>
-          </Step>
-
-          <Step n="02" eyebrow="Bolo" title="The doctor speaks naturally." flip visual={<BoloVisual />}>
-            <p>No forms, no typing. The doctor dictates the way they already talk — in Hindi, Hinglish or English.</p>
-            <p>ElevenLabs speech recognition converts the spoken words into text, preserving medicine names and numbers exactly as said.</p>
-          </Step>
-
-          <Step n="03" eyebrow="Samjho" title="Parchi structures what was said." visual={<SamjhoVisual />}>
-            <p>Google Gemini extracts complaint, medicines, strength, frequency, food timing, duration and follow-up into a structured draft.</p>
-            <p><strong className="font-semibold text-forest">Parchi extracts what the doctor said — it does not invent what they didn&apos;t.</strong> Anything missing stays empty and is flagged for the doctor.</p>
-          </Step>
-
-          <Step n="04" eyebrow="Verify karo" title="The doctor stays in control." flip visual={<VerifyVisual />}>
-            <p>Corrections are spoken too. Parchi shows exactly which field will change — before and after — and waits for the doctor to approve it.</p>
-            <p>Nothing is final until the doctor confirms and signs. Any later edit invalidates the confirmation.</p>
-            <p className="text-sm text-mute/80">Synthetic documentation example — not a treatment recommendation.</p>
-          </Step>
-
-          <Step n="05" eyebrow="Generate" title="A prescription to print. A message to hear." visual={<GenerateVisual />}>
-            <p>From the confirmed prescription, Parchi creates a printable A5 prescription and a spoken patient message in Hindi or Marathi.</p>
-            <p>Both outputs come only from what the doctor approved — never from the unverified draft.</p>
-          </Step>
-
-          <Step n="06" eyebrow="Suno" title="The patient listens — on any phone." flip visual={<SunoVisual />}>
-            <p>The same approved instructions can reach patients through the channel that suits them.</p>
-            <p><strong className="font-semibold text-forest">WhatsApp</strong> for smartphone users — previewed in the app today, not sent in this prototype. <strong className="font-semibold text-forest">Parchi Suno</strong> for basic phones — a proposed call-in channel.</p>
-          </Step>
-        </div>
+        <ol className="mt-16 space-y-14 lg:mt-20">
+          {stops.map((s, i) => (
+            <li key={s.en} className="reveal flex gap-5 sm:gap-8">
+              <Track tone="parchi" kind={s.kind ?? "stop"} last={i === stops.length - 1} />
+              <div className="grid flex-1 items-start gap-8 lg:grid-cols-[1fr_1fr] lg:gap-16">
+                <div>
+                  <StationName hi={s.hi} en={s.en} light />
+                  {s.kind === "interchange" && <p className="mt-3"><Tag tone="parchi">Interchange: the doctor&apos;s approval</Tag></p>}
+                  <div className="mt-4 max-w-[52ch] space-y-3 text-[17px] leading-relaxed text-dusk sm:text-lg">{s.body}</div>
+                </div>
+                <div>{s.visual}</div>
+              </div>
+            </li>
+          ))}
+        </ol>
       </div>
     </section>
   );
 }
 
+function Field({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <p className="mb-1.5 text-[13px] text-dusk">{label}</p>
+      <p className="rounded-[8px] border border-paper-deep bg-white px-3 py-2.5 font-medium text-kohl">{value}</p>
+    </div>
+  );
+}
+
 function RegisterVisual() {
   return (
-    <Panel className="mx-auto max-w-md p-6">
-      <p className="text-xs font-semibold uppercase tracking-[0.18em] text-mute">New patient</p>
+    <Plate className="max-w-md p-6">
+      <p className="font-sign text-[13px] font-semibold uppercase tracking-[0.1em] text-dusk [font-stretch:90%]">New patient</p>
       <div className="mt-5 space-y-4">
         <Field label="Name" value="Sunita" />
         <div className="grid grid-cols-2 gap-3">
@@ -298,41 +289,32 @@ function RegisterVisual() {
           <Field label="Sex" value="Female" />
         </div>
         <div>
-          <p className="mb-1.5 text-xs text-mute">Preferred language</p>
-          <div className="grid grid-cols-2 gap-1 rounded-xl border hairline p-1 text-sm">
-            <span className="rounded-lg py-2 text-center text-mute">हिंदी Hindi</span>
-            <span className="rounded-lg bg-forest py-2 text-center font-semibold text-cream">मराठी Marathi</span>
+          <p className="mb-1.5 text-[13px] text-dusk">Preferred language</p>
+          <div className="grid grid-cols-2 gap-1 rounded-[10px] border border-paper-deep bg-white p-1 text-sm">
+            <span className="rounded-[7px] py-2 text-center text-dusk">हिंदी Hindi</span>
+            <span className="rounded-[7px] bg-paper py-2 text-center font-semibold text-kohl">मराठी Marathi</span>
           </div>
         </div>
-        <div className="flex items-start gap-3 rounded-2xl border border-jade/30 bg-sage/60 p-4">
-          <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded bg-jade text-white"><Check className="h-3.5 w-3.5" /></span>
-          <p className="text-sm"><span className="font-semibold text-forest">Patient ne recording ke liye haan kaha</span><br /><span className="text-mute">Recording consent — required before the microphone turns on.</span></p>
+        <div className="flex items-start gap-3 rounded-[10px] border border-peacock/40 bg-peacock/10 p-4">
+          <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-[4px] bg-peacock-deep text-white"><Check className="h-3.5 w-3.5" /></span>
+          <p className="text-sm"><span className="font-semibold text-kohl">Patient ne recording ke liye haan kaha</span><br /><span className="text-dusk">Recording consent, required before the microphone turns on.</span></p>
         </div>
       </div>
-    </Panel>
-  );
-}
-
-function Field({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <p className="mb-1.5 text-xs text-mute">{label}</p>
-      <p className="rounded-xl border hairline bg-cream/60 px-3 py-2.5 font-medium text-forest">{value}</p>
-    </div>
+    </Plate>
   );
 }
 
 function BoloVisual() {
   return (
-    <div className="mx-auto max-w-md rounded-[28px] bg-forest p-7 text-cream">
+    <div className="max-w-md rounded-[14px] border border-kohl/10 bg-paper-raised p-7">
       <div className="flex flex-col items-center">
-        <span className="relative grid h-24 w-24 place-items-center rounded-full bg-jade pulse-ring"><Mic className="relative z-10 h-9 w-9 text-white" /></span>
-        <div className="mt-6 w-full"><Wave bars={42} tone="bg-[#7fd3bd]" height="h-12" seed={5} /></div>
-        <p className="mt-2 text-xs uppercase tracking-[0.2em] text-cream/50">Listening · 0:06</p>
+        <span className="relative grid h-24 w-24 place-items-center rounded-full bg-peacock pulse-ring"><Mic className="relative z-10 h-9 w-9 text-kohl" /></span>
+        <div className="mt-6 w-full"><Wave bars={42} height="h-12" seed={5} /></div>
+        <p className="tnum mt-2 font-sign text-[13px] font-semibold uppercase tracking-[0.14em] text-dusk [font-stretch:90%]">Listening · 0:06</p>
       </div>
-      <div className="mt-6 rounded-2xl bg-white/[0.06] p-4">
-        <p className="text-[11px] uppercase tracking-[0.18em] text-cream/50">Voice transcription</p>
-        <p className="mt-2 text-lg leading-relaxed" lang="hi">बुखार है तीन दिन से पैरासिटामोल 650 दिन में तीन बार</p>
+      <div className="mt-6 rounded-[10px] bg-paper p-4">
+        <p className="font-sign text-[12px] font-semibold uppercase tracking-[0.12em] text-dusk [font-stretch:90%]">Voice transcription</p>
+        <p className="mt-2 text-lg leading-relaxed text-kohl" lang="hi">बुखार है तीन दिन से पैरासिटामोल 650 दिन में तीन बार</p>
       </div>
     </div>
   );
@@ -342,51 +324,50 @@ function SamjhoVisual() {
   const rows: [string, string, "ok" | "verify" | "missing"][] = [
     ["Complaint", "Fever for three days", "ok"],
     ["Medicine", "Paracetamol", "ok"],
-    ["Strength", "650 — verify unit", "verify"],
+    ["Strength", "650, verify unit", "verify"],
     ["Frequency", "Three times daily", "ok"],
     ["Dose", "Missing", "missing"],
     ["Duration", "Missing", "missing"],
   ];
   return (
-    <Panel className="mx-auto max-w-md overflow-hidden">
-      <div className="flex items-center justify-between border-b border-[#f1d9a6] bg-[#fff8e6] px-6 py-3">
-        <span className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#7a5300]"><AlertTriangle className="h-4 w-4" />Unverified draft</span>
-        <span className="font-display text-xl font-bold italic text-jade">℞</span>
+    <Plate className="max-w-md overflow-hidden">
+      <div className="flex items-center justify-between border-b-2 border-dashed border-haldi/70 bg-haldi/15 px-6 py-3">
+        <span className="flex items-center gap-2 font-sign text-[13px] font-bold uppercase tracking-[0.08em] text-[#6b4a00] [font-stretch:90%]"><AlertTriangle className="h-4 w-4" />Unverified draft</span>
+        <span className="font-sign text-xl font-bold text-peacock-deep">℞</span>
       </div>
-      <dl className="divide-y hairline">
+      <dl className="divide-y divide-paper-deep">
         {rows.map(([k, v, s]) => (
           <div key={k} className="flex items-center justify-between px-6 py-3.5">
-            <dt className="text-sm text-mute">{k}</dt>
-            <dd className={`text-right text-[15px] font-medium ${s === "missing" ? "text-[#9b2c1f]" : s === "verify" ? "text-[#7a5300]" : "text-forest"}`}>
-              {s === "missing" ? <Pill tone="red"><AlertTriangle className="h-3 w-3" />{v}</Pill> : s === "verify" ? <Pill tone="amber">{v}</Pill> : v}
+            <dt className="text-sm text-dusk">{k}</dt>
+            <dd className="text-right text-[15px] font-medium text-kohl">
+              {s === "missing" ? <Tag tone="signal"><AlertTriangle className="h-3 w-3" />{v}</Tag> : s === "verify" ? <Tag tone="led">{v}</Tag> : v}
             </dd>
           </div>
         ))}
       </dl>
-      <p className="border-t hairline bg-cream/60 px-6 py-3 text-xs text-mute">2 blockers must be resolved by the doctor before confirmation.</p>
-    </Panel>
+      <p className="border-t border-paper-deep bg-paper-deep/60 px-6 py-3 text-[13px] text-dusk">2 blockers must be resolved by the doctor before confirmation.</p>
+    </Plate>
   );
 }
 
 function VerifyVisual() {
   return (
-    <div className="mx-auto max-w-md space-y-4">
-      <Panel className="p-5">
-        <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-mute"><Mic className="h-4 w-4 text-jade" />Doctor says</p>
-        <p className="mt-2 font-display text-2xl text-forest">&ldquo;Teen baar nahi, ek baar.&rdquo;</p>
-      </Panel>
-      <Panel className="p-5">
-        <p className="text-sm font-semibold text-forest">Paracetamol · Frequency</p>
+    <div className="max-w-md">
+      <Plate className="p-5">
+        <p className="flex items-center gap-3 font-sign text-2xl font-semibold text-kohl [font-stretch:92%]"><Mic className="h-5 w-5 shrink-0 text-peacock-deep" aria-label="The doctor says" />&ldquo;Teen baar nahi, ek baar.&rdquo;</p>
+      </Plate>
+      <Plate className="relative -mt-2 ml-6 border-4 border-kohl p-5">
+        <p className="text-sm font-semibold text-kohl">Paracetamol · Frequency</p>
         <div className="mt-3 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
-          <div className="rounded-xl bg-[#fde8e6] px-3 py-2.5 text-sm text-[#9b2c1f] line-through decoration-2">Three times daily</div>
-          <ArrowRight className="h-4 w-4 text-mute" aria-hidden />
-          <div className="rounded-xl bg-sage px-3 py-2.5 text-sm font-semibold text-forest">Once daily</div>
+          <div className="rounded-[8px] bg-sindoor/10 px-3 py-2.5 text-sm text-sindoor-deep line-through decoration-2">Three times daily</div>
+          <ArrowRight className="h-4 w-4 text-dusk" aria-hidden />
+          <div className="rounded-[8px] bg-peacock/15 px-3 py-2.5 text-sm font-semibold text-kohl">Once daily</div>
         </div>
-        <p className="mt-3 text-xs text-mute">Only this field changes. Reconfirmation required.</p>
-      </Panel>
-      <div className="flex items-center gap-3 rounded-[22px] bg-jade px-5 py-4 text-white shadow-[0_20px_40px_-20px_rgb(0_134_106/0.8)]">
+        <p className="mt-3 text-[13px] text-dusk">Only this field changes. Reconfirmation required.</p>
+      </Plate>
+      <div className="relative -mt-2 ml-12 flex items-center gap-3 rounded-[14px] border-4 border-kohl bg-peacock px-5 py-4 text-paper-raised">
         <ShieldCheck className="h-6 w-6 shrink-0" />
-        <div><p className="font-semibold">Doctor Confirm &amp; Sign</p><p className="text-xs text-white/80">The checkpoint every prescription must pass</p></div>
+        <div><p className="font-sign text-lg font-bold [font-stretch:92%]">Doctor Confirm &amp; Sign</p><p className="text-[13px]">The checkpoint every prescription must pass</p></div>
       </div>
     </div>
   );
@@ -394,33 +375,31 @@ function VerifyVisual() {
 
 function GenerateVisual() {
   return (
-    <div className="relative mx-auto grid max-w-lg gap-4 sm:grid-cols-[1fr_1.05fr]">
-      <Panel className="relative overflow-hidden p-0">
-        <div className="bg-forest px-4 py-3 text-cream"><p className="text-[11px] font-semibold">Primary Health Centre</p><p className="text-[9px] text-cream/60">A5 prescription</p></div>
-        <div className="relative space-y-2 px-4 py-4 text-[10px] text-forest">
+    <div className="grid max-w-lg gap-4 sm:grid-cols-[1fr_1.05fr]">
+      <Plate className="relative overflow-hidden">
+        <div className="bg-paper-raised px-4 py-3 text-kohl"><p className="text-[12px] font-semibold">Primary Health Centre</p><p className="text-[11px] text-dusk">A5 prescription</p></div>
+        <div className="relative space-y-2 px-4 py-4 text-[11px] text-kohl">
           <p className="font-semibold">Sunita · 42 · F</p>
-          <p className="font-display text-lg font-bold italic text-jade">℞</p>
+          <p className="font-sign text-lg font-bold text-peacock-deep">℞</p>
           <div className="space-y-1.5">
-            <div className="h-2 w-[85%] rounded bg-sage" /><div className="h-2 w-[70%] rounded bg-sage" /><div className="h-2 w-[78%] rounded bg-sage" />
+            <div className="h-2 w-[85%] rounded-full bg-paper-deep" /><div className="h-2 w-[70%] rounded-full bg-paper-deep" /><div className="h-2 w-[78%] rounded-full bg-paper-deep" />
           </div>
-          <div className="pt-3"><div className="h-px bg-forest/20" /><p className="mt-1.5 text-[9px] text-mute">Confirmed by doctor</p></div>
-          <span className="pointer-events-none absolute inset-0 grid -rotate-[28deg] place-items-center font-bold tracking-widest text-[#c0392b]/15">SAMPLE</span>
+          <div className="pt-3"><div className="h-px bg-paper/20" /><p className="mt-1.5 text-[11px] text-dusk">Confirmed by doctor</p></div>
+          <span className="pointer-events-none absolute inset-0 grid -rotate-[28deg] place-items-center font-sign font-bold tracking-widest text-sindoor-deep/20">SAMPLE</span>
         </div>
-        <p className="flex items-center gap-1.5 border-t hairline px-4 py-2.5 text-xs font-semibold text-forest"><FileText className="h-3.5 w-3.5 text-jade" />Printable PDF</p>
-      </Panel>
-      <div className="rounded-[22px] bg-forest p-5 text-cream sm:mt-10">
-        <div className="flex items-center justify-between">
-          <p className="flex items-center gap-1.5 text-xs font-semibold"><Volume2 className="h-4 w-4 text-[#7fd3bd]" />Patient voice message</p>
-        </div>
-        <div className="mt-3 flex gap-1 rounded-full bg-white/10 p-1 text-xs">
-          <span className="flex-1 rounded-full py-1.5 text-center text-cream/60">हिंदी</span>
-          <span className="flex-1 rounded-full bg-cream py-1.5 text-center font-semibold text-forest">मराठी</span>
+        <p className="flex items-center gap-1.5 border-t border-paper-deep px-4 py-2.5 text-[13px] font-semibold text-kohl"><FileText className="h-3.5 w-3.5 text-peacock-deep" />Printable PDF</p>
+      </Plate>
+      <div className="rounded-[14px] border border-kohl/10 bg-paper-raised p-5 text-kohl sm:mt-10">
+        <p className="flex items-center gap-1.5 text-[13px] font-semibold"><Volume2 className="h-4 w-4 text-peacock" />Patient voice message</p>
+        <div className="mt-3 flex gap-1 rounded-full bg-paper p-1 text-[13px]">
+          <span className="flex-1 rounded-full py-1.5 text-center text-dusk" lang="hi">हिंदी</span>
+          <span className="flex-1 rounded-full bg-paper-raised py-1.5 text-center font-semibold text-kohl" lang="mr">मराठी</span>
         </div>
         <div className="mt-4 flex items-center gap-3">
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-jade"><Play className="h-4 w-4 translate-x-px" /></span>
-          <Wave bars={22} tone="bg-[#7fd3bd]" height="h-7" seed={2} />
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-peacock text-paper-raised"><Play className="h-4 w-4 translate-x-px" /></span>
+          <Wave bars={22} height="h-7" seed={2} />
         </div>
-        <p className="mt-3 text-xs text-cream/60">From the confirmed prescription only</p>
+        <p className="mt-3 text-[13px] text-dusk">From the confirmed prescription only</p>
       </div>
     </div>
   );
@@ -428,70 +407,71 @@ function GenerateVisual() {
 
 function SunoVisual() {
   return (
-    <div className="relative mx-auto max-w-md">
-      <Panel className="p-5 text-center">
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-mute">Approved prescription</p>
-        <p className="mt-1 font-display text-xl text-forest">One set of instructions</p>
-      </Panel>
-      <svg viewBox="0 0 200 50" className="mx-auto h-12 w-3/4" aria-hidden>
-        <path d="M100 0 V18 Q100 26 90 26 H40 Q30 26 30 36 V50" stroke="#00866A" strokeWidth="1.6" fill="none" className="flow-line" />
-        <path d="M100 18 Q100 26 110 26 H160 Q170 26 170 36 V50" stroke="#00866A" strokeWidth="1.6" fill="none" className="flow-line" />
+    <div className="max-w-md">
+      <Plate className="p-5 text-center">
+        <p className="font-sign text-xl font-bold text-kohl [font-stretch:92%]">One approved set of instructions</p>
+      </Plate>
+      <svg viewBox="0 0 200 48" className="mx-auto h-12 w-3/4" aria-hidden>
+        <path d="M100 0 V14 L76 38 H40 V48" stroke="#087569" strokeWidth="6" fill="none" strokeLinejoin="round" />
+        <path d="M100 14 L124 38 H160 V48" stroke="#4b4fc4" strokeWidth="6" fill="none" strokeLinejoin="round" />
       </svg>
       <div className="grid grid-cols-2 gap-4">
-        <Panel className="p-5">
-          <MessageCircle className="h-6 w-6 text-jade" />
-          <p className="mt-3 font-semibold text-forest">WhatsApp</p>
-          <p className="mt-1 text-sm text-mute">Smartphone users</p>
-          <span className="mt-3 inline-block"><Pill tone="sage">Preview in app</Pill></span>
-        </Panel>
-        <div className="rounded-[22px] bg-forest p-5 text-cream">
-          <PhoneCall className="h-6 w-6 text-[#7fd3bd]" />
+        <div className="rounded-[14px] border-[3px] border-peacock bg-paper-raised p-5 text-kohl">
+          <MessageCircle className="h-6 w-6 text-peacock-deep" />
+          <p className="mt-3 font-semibold">WhatsApp</p>
+          <p className="mt-1 text-sm text-dusk">Smartphone users</p>
+          <span className="mt-3 inline-block"><Tag tone="ghost">Coming soon</Tag></span>
+        </div>
+        <div className="rounded-[14px] border-[3px] border-neel bg-paper-raised p-5 text-kohl">
+          <PhoneCall className="h-6 w-6 text-[#4b4fc4]" />
           <p className="mt-3 font-semibold">Parchi Suno</p>
-          <p className="mt-1 text-sm text-cream/70">Basic phone users</p>
-          <span className="mt-3 inline-block"><Pill tone="dark">Proposed</Pill></span>
+          <p className="mt-1 text-sm text-dusk">Basic phone users</p>
+          <span className="mt-3 inline-block"><Tag tone="parchi">Live</Tag></span>
         </div>
       </div>
     </div>
   );
 }
 
-/* ---------------------------------- 5. delivery ---------------------------------- */
+/* ---------------------------------- delivery: the line forks ---------------------------------- */
 
 function Delivery() {
   return (
-    <section id="for-patients" className="scroll-mt-16 bg-forest text-cream">
+    <section id="for-patients" className="scroll-mt-16 bg-paper-raised text-kohl">
       <div className="mx-auto max-w-7xl px-5 py-24 sm:px-8 lg:py-32">
-        <div className="reveal mx-auto max-w-3xl text-center">
-          <Eyebrow light>Patient delivery</Eyebrow>
-          <H2 light className="mt-4">One prescription.<br /><span className="text-[#7fd3bd]">Every kind of phone.</span></H2>
-          <p className="mt-6 text-lg text-cream/70">Healthcare accessibility shouldn&apos;t depend on the phone you own.</p>
+        <div className="reveal max-w-4xl">
+          <LineHeading tone="cobalt">One prescription. <span className="text-neel">Every kind of phone.</span></LineHeading>
+          <p className="mt-6 max-w-[52ch] text-lg text-dusk sm:ml-[4.5rem]">Healthcare accessibility shouldn&apos;t depend on the phone you own.</p>
         </div>
 
-        <div className="mt-20 grid items-start gap-16 lg:grid-cols-2">
-          {/* Smartphone */}
-          <div className="reveal">
+        <svg viewBox="0 0 1000 90" preserveAspectRatio="none" className="mt-12 hidden h-[90px] w-full lg:block" aria-hidden>
+          <path d="M500 0 V24 L456 68 H250 V90" stroke="#087569" strokeWidth="8" fill="none" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+          <path d="M500 24 L544 68 H750 V90" stroke="#4b4fc4" strokeWidth="8" fill="none" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+        </svg>
+
+        <div className="mt-12 grid items-start gap-16 lg:mt-0 lg:grid-cols-2 lg:gap-12">
+          <div className="reveal rounded-[18px] border-[3px] border-peacock bg-paper-deep px-6 pb-10 pt-10 sm:px-10">
             <Smartphone />
             <div className="mx-auto mt-10 max-w-md">
-              <p className="font-display text-2xl font-semibold">Smartphone · WhatsApp</p>
-              <p className="mt-3 leading-relaxed text-cream/70">Patients can listen to approved instructions in their preferred language and replay them whenever they need to.</p>
-              <p className="mt-4 inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-xs text-cream/80"><span className="h-1.5 w-1.5 rounded-full bg-[#f5c451]" />Prototype: WhatsApp preview in the app — messages are not sent.</p>
+              <p className="font-sign text-[clamp(1.5rem,2.4vw,1.9rem)] font-bold [font-stretch:90%]">Smartphone · WhatsApp</p>
+              <p className="mt-3 text-[17px] leading-relaxed text-dusk">Patients can listen to approved instructions in their preferred language and replay them whenever they need to.</p>
+              <p className="mt-4 inline-flex items-center gap-2 rounded-[6px] bg-haldi/20 px-3 py-1.5 text-[13px] text-kohl"><span className="h-2 w-2 rounded-full bg-haldi" />Coming soon. You can already preview the message in the app.</p>
             </div>
           </div>
-          {/* Feature phone */}
-          <div className="reveal">
+          <div className="reveal rounded-[18px] border-[3px] border-neel bg-paper px-6 pb-10 pt-10 text-kohl sm:px-10">
             <FeaturePhone />
             <div className="mx-auto mt-10 max-w-md">
-              <p className="font-display text-2xl font-semibold">Basic phone · Parchi Suno</p>
-              <p className="mt-1 text-[#7fd3bd]">Apni parchi. Apni bhasha mein.</p>
-              <ol className="mt-5 space-y-2 text-cream/80">
-                {["Call the clinic's Parchi Suno line", "Verify the prescription PIN", "Listen to approved instructions in their language", "Repeat, or request assistance"].map((s, i) => (
-                  <li key={s} className="flex gap-3"><span className="font-display text-[#7fd3bd]">{i + 1}.</span>{s}</li>
+              <p className="font-sign text-[clamp(1.5rem,2.4vw,1.9rem)] font-bold [font-stretch:90%]">Basic phone · Parchi Suno</p>
+              <p className="mt-1 text-[#4b4fc4]">Apni parchi. Apni bhasha mein.</p>
+              <ol className="mt-5 space-y-2 text-dusk">
+                {["Parchi calls the patient's phone", "They press 1 and enter the 6-digit PIN from their printout", "They hear the doctor's approved instructions in Hindi or Marathi", "Press 3 to switch language, or 2 to ask the clinic for help"].map((s) => (
+                  <li key={s} className="flex items-start gap-3"><span className="mt-2 h-2.5 w-2.5 shrink-0 rounded-full border-2 border-[#4b4fc4]" aria-hidden />{s}</li>
                 ))}
               </ol>
-              <div className="mt-5 flex flex-wrap gap-2 text-xs">
-                {["No smartphone required", "No mobile internet", "No app installation"].map((t) => <span key={t} className="rounded-full border border-white/15 px-3 py-1.5 text-cream/80">{t}</span>)}
+              <div className="mt-5 flex flex-wrap gap-2">
+                {["No smartphone required", "No mobile internet", "No app installation"].map((t) => <Tag key={t} tone="ghost">{t}</Tag>)}
               </div>
-              <p className="mt-4 inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-xs text-cream/80"><span className="h-1.5 w-1.5 rounded-full bg-[#f5c451]" />Proposed channel — not yet built. No phone number is in operation.</p>
+              <p className="mt-4 inline-flex items-center gap-2 rounded-[6px] bg-peacock/15 px-3 py-1.5 text-[13px] font-medium text-kohl"><span className="h-2 w-2 rounded-full bg-peacock" />Live now. Works on any phone that can take a call.</p>
             </div>
           </div>
         </div>
@@ -502,26 +482,26 @@ function Delivery() {
 
 function Smartphone() {
   return (
-    <div className="mx-auto w-[290px] rounded-[44px] border-[10px] border-[#0a201f] bg-[#efe7dd] shadow-[0_40px_80px_-30px_rgb(0_0_0/0.7)]">
-      <div className="flex items-center gap-3 rounded-t-[34px] bg-[#075e54] px-4 pb-3 pt-6 text-white">
-        <span className="grid h-8 w-8 place-items-center rounded-full bg-white/20 text-sm font-semibold">P</span>
-        <div className="leading-tight"><p className="text-sm font-semibold">PHC — Parchi</p><p className="text-[10px] text-white/70">Prescription instructions</p></div>
+    <div className="mx-auto w-[280px] rounded-[40px] border-[10px] border-kohl bg-[#efe7dd]">
+      <div className="flex items-center gap-3 rounded-t-[30px] bg-[#075e54] px-4 pb-3 pt-6 text-white">
+        <span className="grid h-8 w-8 place-items-center rounded-full bg-kohl/20 text-sm font-semibold">P</span>
+        <div className="leading-tight"><p className="text-sm font-semibold">PHC · Parchi</p><p className="text-[11px] text-white/75">Prescription instructions</p></div>
       </div>
       <div className="space-y-2.5 p-3 pb-6">
-        <div className="max-w-[88%] rounded-xl rounded-tl-none bg-white p-2.5 text-[12px] leading-snug text-slate-800 shadow-sm" lang="mr">
+        <div className="max-w-[88%] rounded-xl rounded-tl-none bg-white p-2.5 text-[13px] leading-snug text-slate-800" lang="mr">
           नमस्कार सुनीता. डॉक्टरांनी तुमच्यासाठी ही औषधे लिहिली आहेत.
-          <p className="mt-1 text-right text-[9px] text-slate-400">10:42</p>
+          <p className="mt-1 text-right text-[10px] text-slate-500">10:42</p>
         </div>
-        <div className="max-w-[88%] rounded-xl rounded-tl-none bg-white p-2.5 shadow-sm">
+        <div className="max-w-[88%] rounded-xl rounded-tl-none bg-white p-2.5">
           <div className="flex items-center gap-2">
             <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#075e54] text-white"><Play className="h-3.5 w-3.5 translate-x-px" /></span>
             <Wave bars={20} tone="bg-[#075e54]" height="h-6" seed={4} />
           </div>
-          <p className="mt-1 text-right text-[9px] text-slate-400">0:31 · मराठी</p>
+          <p className="mt-1 text-right text-[10px] text-slate-500">0:31 · मराठी</p>
         </div>
-        <div className="flex max-w-[88%] items-center gap-2 rounded-xl rounded-tl-none bg-white p-2.5 shadow-sm">
-          <span className="grid h-9 w-8 place-items-center rounded bg-[#fde8e6] text-[9px] font-bold text-[#c0392b]">PDF</span>
-          <div className="text-[11px] leading-tight text-slate-700"><p className="font-semibold">Prescription.pdf</p><p className="text-slate-400">A5 · 1 page</p></div>
+        <div className="flex max-w-[88%] items-center gap-2 rounded-xl rounded-tl-none bg-white p-2.5">
+          <span className="grid h-9 w-8 place-items-center rounded bg-sindoor/15 text-[10px] font-bold text-sindoor-deep">PDF</span>
+          <div className="text-[12px] leading-tight text-slate-700"><p className="font-semibold">Prescription.pdf</p><p className="text-slate-500">A5 · 1 page</p></div>
         </div>
       </div>
     </div>
@@ -531,130 +511,129 @@ function Smartphone() {
 function FeaturePhone() {
   const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"];
   return (
-    <div className="mx-auto w-[230px] rounded-[38px] bg-gradient-to-b from-[#1d2d2c] to-[#0a1514] p-4 shadow-[0_40px_80px_-30px_rgb(0_0_0/0.8)] ring-1 ring-white/10">
-      <p className="text-center text-[10px] font-bold tracking-[0.3em] text-[#7fd3bd]">PARCHI SUNO</p>
-      <div className="mt-3 rounded-lg bg-[#c9dcb8] p-3 font-mono text-[11px] leading-relaxed text-[#1b2a12] shadow-inner">
-        <p className="flex justify-between text-[9px]"><span>▂▄▆</span><span>10:42</span></p>
+    <div className="mx-auto w-[230px] rounded-[36px] bg-paper-deep p-4 ring-1 ring-kohl/15">
+      <p className="text-center font-sign text-[11px] font-bold tracking-[0.3em] text-[#4b4fc4]">PARCHI SUNO</p>
+      <div className="mt-3 rounded-lg bg-[#c9dcb8] p-3 font-mono text-[12px] leading-relaxed text-[#1b2a12]">
+        <p className="flex justify-between text-[10px]"><Signal className="h-3 w-3" aria-hidden /><span>10:42</span></p>
         <p className="mt-1.5">Prescription PIN</p>
-        <p className="text-base tracking-[0.35em]">4 8 2 _</p>
-        <p className="mt-1.5 border-t border-[#1b2a12]/25 pt-1.5">1 · Repeat</p>
-        <p>2 · Clinic callback</p>
+        <p className="text-base tracking-[0.25em]">4 8 2 9 _ _</p>
+        <p className="mt-1.5 border-t border-[#1b2a12]/25 pt-1.5">2 · Ask for help</p>
+        <p>3 · Change language</p>
       </div>
       <div className="mt-4 flex justify-between px-2">
-        <span className="h-3 w-10 rounded-full bg-[#2f8f4e]" /><span className="h-6 w-6 rounded-full bg-white/10" /><span className="h-3 w-10 rounded-full bg-[#b9473a]" />
+        <span className="h-3 w-10 rounded-full bg-peacock" /><span className="h-6 w-6 rounded-full bg-kohl/10" /><span className="h-3 w-10 rounded-full bg-sindoor" />
       </div>
       <div className="mt-4 grid grid-cols-3 gap-2">
         {keys.map((k) => (
-          <span key={k} className={`grid h-9 place-items-center rounded-xl text-sm font-semibold ${k === "1" || k === "2" ? "bg-[#7fd3bd] text-forest" : "bg-white/10 text-cream"}`}>{k}</span>
+          <span key={k} className={`grid h-9 place-items-center rounded-xl text-sm font-semibold ${k === "2" || k === "3" ? "bg-neel text-white" : "bg-kohl/10 text-paper-raised"}`}>{k}</span>
         ))}
       </div>
     </div>
   );
 }
 
-/* ---------------------------------- 6. continuity ---------------------------------- */
+/* ---------------------------------- continuity: the line loops back ---------------------------------- */
 
 function Continuity() {
   return (
-    <section className="bg-cream">
+    <section className="bg-paper">
       <div className="mx-auto grid max-w-7xl items-center gap-14 px-5 py-24 sm:px-8 lg:grid-cols-2 lg:py-32">
         <div className="reveal">
-          <Eyebrow>Continuity of care</Eyebrow>
-          <H2 className="mt-4">The consultation ends.<br /><span className="text-jade">The care doesn&apos;t have to.</span></H2>
-          <p className="mt-6 max-w-lg text-lg leading-relaxed text-mute">A short follow-up check asks the patient how they are feeling. Anyone who asks for help is flagged on the clinic dashboard for follow-up.</p>
-          <p className="mt-5 inline-flex items-center gap-2 rounded-full bg-sage px-3 py-1.5 text-xs font-medium text-forest"><PhoneCall className="h-3.5 w-3.5" />In the app this is a simulation — no real calls or callbacks are placed.</p>
+          <LineHeading tone="parchi" light>The consultation ends. <span className="text-peacock">The care doesn&apos;t have to.</span></LineHeading>
+          <p className="mt-6 max-w-[48ch] text-lg leading-relaxed text-dusk sm:ml-[4.5rem]">After the visit, Parchi calls the patient on any phone and plays their instructions again. If they press 2 to ask for help, the clinic sees it on the dashboard straight away.</p>
+          <p className="mt-5 inline-flex items-center gap-2 rounded-[6px] bg-kohl/10 px-3 py-1.5 text-[13px] text-kohl sm:ml-[4.5rem]"><PhoneCall className="h-3.5 w-3.5 text-peacock" />Live now: real calls, in Hindi or Marathi.</p>
         </div>
         <div className="reveal grid gap-4 sm:grid-cols-[0.9fr_1.1fr]">
-          <div className="rounded-[26px] bg-forest p-6 text-center text-cream">
-            <p className="text-[10px] uppercase tracking-[0.2em] text-cream/50">Follow-up check</p>
-            <p className="mt-4 font-display text-3xl">&ldquo;Aap theek hain?&rdquo;</p>
+          <div className="rounded-[14px] border border-kohl/10 bg-paper-raised p-6 text-center">
+            <p lang="hi" className="font-sign text-3xl font-bold [font-stretch:92%]">&ldquo;नमस्ते, Parchi से कॉल है।&rdquo;</p>
             <div className="mt-6 grid gap-2.5 text-left text-sm">
-              <span className="flex items-center gap-3 rounded-xl bg-jade px-4 py-3 font-semibold"><span className="font-display text-xl">1</span>Feeling better</span>
-              <span className="flex items-center gap-3 rounded-xl bg-[#b9473a] px-4 py-3 font-semibold"><span className="font-display text-xl">2</span>Need assistance</span>
+              <span className="flex items-center gap-3 rounded-[10px] bg-peacock px-4 py-3 font-semibold text-paper-raised"><span className="font-sign text-xl font-bold">1</span>Hear my instructions</span>
+              <span className="flex items-center gap-3 rounded-[10px] bg-sindoor-deep px-4 py-3 font-semibold text-paper-raised"><span className="font-sign text-xl font-bold">2</span>Ask the clinic for help</span>
             </div>
           </div>
-          <Panel className="p-5">
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-mute">Clinic dashboard</p>
+          <Plate className="p-5">
+            <p className="font-sign text-[12px] font-semibold uppercase tracking-[0.12em] text-dusk [font-stretch:90%]">Clinic dashboard</p>
             <div className="mt-4 space-y-2.5">
-              <div className="flex items-center justify-between rounded-xl border border-[#f3c4bd] bg-[#fdf1ef] px-4 py-3">
-                <div><p className="font-semibold text-forest">Sunita</p><p className="text-xs text-[#9b2c1f]">Pressed 2 · needs attention</p></div>
-                <Pill tone="red">Needs attention</Pill>
+              <div className="flex items-center justify-between gap-3 rounded-[10px] border-2 border-sindoor-deep/50 bg-sindoor/10 px-4 py-3">
+                <div><p className="font-semibold text-kohl">Sunita</p><p className="text-[13px] text-sindoor-deep">Pressed 2 · asked for help</p></div>
+                <Tag tone="signal">Needs attention</Tag>
               </div>
-              <div className="flex items-center justify-between rounded-xl border hairline px-4 py-3">
-                <div><p className="font-semibold text-forest">Ramesh</p><p className="text-xs text-mute">Pressed 1</p></div>
-                <Pill tone="sage">Feeling better</Pill>
+              <div className="flex items-center justify-between gap-3 rounded-[10px] border border-paper-deep bg-white px-4 py-3">
+                <div><p className="font-semibold text-kohl">Ramesh</p><p className="text-[13px] text-dusk">Heard the full instructions</p></div>
+                <Tag tone="parchi">Listened</Tag>
               </div>
-              <div className="flex items-center justify-between rounded-xl border hairline px-4 py-3 opacity-70">
-                <div><p className="font-semibold text-forest">Asha</p><p className="text-xs text-mute">Follow-up in 5 days</p></div>
-                <Pill tone="sage">Scheduled</Pill>
+              <div className="flex items-center justify-between gap-3 rounded-[10px] border-2 border-dashed border-paper-deep px-4 py-3">
+                <div><p className="font-semibold text-kohl">Asha</p><p className="text-[13px] text-dusk">Call due in 5 days</p></div>
+                <Tag>Scheduled</Tag>
               </div>
             </div>
-            <p className="mt-3 text-[11px] text-mute">Illustrative synthetic patients.</p>
-          </Panel>
+          </Plate>
         </div>
       </div>
     </section>
   );
 }
 
-/* ---------------------------------- 7. why voice ---------------------------------- */
+/* ---------------------------------- why voice ---------------------------------- */
 
 function WhyVoice() {
+  const lines: { title: string; tone: Tone; icon: React.ReactNode; items: string[] }[] = [
+    { title: "For the doctor", tone: "parchi", icon: <Mic className="h-5 w-5" />, items: ["Speak instead of type.", "Dictate naturally in Hinglish.", "Correct instructions through speech.", "Remain in control of the prescription."] },
+    { title: "For the patient", tone: "cobalt", icon: <Volume2 className="h-5 w-5" />, items: ["Listen instead of depending entirely on reading.", "Understand regional-language instructions.", "Replay approved instructions.", "Hear it on any phone, even without internet."] },
+  ];
   return (
-    <section id="our-approach" className="scroll-mt-16 border-y hairline bg-white">
+    <section id="our-approach" className="scroll-mt-16 bg-paper-raised text-kohl">
       <div className="mx-auto max-w-7xl px-5 py-24 sm:px-8 lg:py-32">
         <div className="reveal max-w-4xl">
-          <Eyebrow>Why voice</Eyebrow>
-          <H2 className="mt-4">Remove voice.<br /><span className="text-mute">Parchi loses its purpose.</span></H2>
+          <LineHeading tone="parchi">Remove voice. <span className="text-dusk">Parchi loses its purpose.</span></LineHeading>
         </div>
-        <div className="mt-16 grid gap-px overflow-hidden rounded-[28px] border hairline bg-forest/10 lg:grid-cols-2">
-          <VoiceList title="For the doctor" icon={<Mic className="h-5 w-5" />} items={["Speak instead of type.", "Dictate naturally in Hinglish.", "Correct instructions through speech.", "Remain in control of the prescription."]} />
-          <VoiceList title="For the patient" icon={<Volume2 className="h-5 w-5" />} items={["Listen instead of depending entirely on reading.", "Understand regional-language instructions.", "Replay approved instructions.", "Access proposed basic-phone listening."]} />
+        <div className="mt-16 grid gap-12 lg:grid-cols-2 lg:gap-16">
+          {lines.map((l) => (
+            <div key={l.title} className="reveal">
+              <h3 className="flex items-center gap-3 font-sign text-[22px] font-bold [font-stretch:90%]">
+                <span className={`grid h-10 w-10 place-items-center rounded-full text-white ${l.tone === "parchi" ? "bg-peacock-deep" : "bg-neel"}`}>{l.icon}</span>
+                {l.title}
+              </h3>
+              <ul className="relative mt-8 space-y-6 pl-12">
+                <span className={`absolute bottom-3 left-[14px] top-3 w-2 track-solid ${TONE_TEXT[l.tone]}`} aria-hidden />
+                {l.items.map((t) => (
+                  <li key={t} className="relative font-sign text-[clamp(1.25rem,2vw,1.6rem)] font-semibold leading-snug [font-stretch:92%]">
+                    <span className={`absolute -left-[42px] top-1 h-6 w-6 rounded-full border-[5px] bg-paper-raised ${l.tone === "parchi" ? "border-peacock" : "border-neel"}`} aria-hidden />
+                    {t}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
         </div>
-        <p className="reveal mx-auto mt-16 max-w-4xl text-center font-display text-[clamp(1.7rem,3.4vw,2.9rem)] leading-tight text-forest">
-          Voice is not an added feature.<br /><span className="text-jade">It is the bridge between the doctor and the patient.</span>
+        <p className="reveal mx-auto mt-20 max-w-4xl text-center font-sign text-[clamp(1.7rem,3.2vw,2.7rem)] font-bold leading-[1.1] [font-stretch:90%] [text-wrap:balance]">
+          Voice is not an added feature. <span className="text-peacock-deep">It is the bridge between the doctor and the patient.</span>
         </p>
       </div>
     </section>
   );
 }
 
-function VoiceList({ title, icon, items }: { title: string; icon: React.ReactNode; items: string[] }) {
-  return (
-    <div className="bg-white p-8 sm:p-12">
-      <p className="flex items-center gap-3 text-sm font-semibold uppercase tracking-[0.18em] text-jade"><span className="grid h-10 w-10 place-items-center rounded-full bg-sage text-forest">{icon}</span>{title}</p>
-      <ul className="mt-8 space-y-5">
-        {items.map((t) => (
-          <li key={t} className="flex gap-4 font-display text-[clamp(1.25rem,2vw,1.6rem)] leading-snug text-forest"><Check className="mt-1.5 h-5 w-5 shrink-0 text-jade" />{t}</li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-/* ---------------------------------- 8. bharat ---------------------------------- */
+/* ---------------------------------- bharat ---------------------------------- */
 
 function Bharat() {
   const clinics = ["PHC doctors", "CHC doctors", "Government hospital OPDs", "Rural and semi-urban clinics"];
   const people = ["Patients with limited literacy", "Regional-language speakers", "Elderly patients", "Caregivers", "Patients without smartphones"];
   return (
-    <section className="bg-cream">
-      <div className="mx-auto max-w-7xl px-5 py-24 sm:px-8 lg:py-32">
-        <div className="reveal grid gap-12 lg:grid-cols-[1fr_1.2fr] lg:items-end">
-          <div>
-            <Eyebrow>Built for Bharat</Eyebrow>
-            <H2 className="mt-4">Designed for the clinics that need it most.</H2>
-          </div>
-          <p className="max-w-xl text-lg leading-relaxed text-mute lg:justify-self-end">Parchi is designed around the realities of crowded public OPDs: little time per patient, many languages, and patients who may not read the prescription they are handed.</p>
+    <section className="border-t border-paper-deep bg-paper-raised text-kohl">
+      <div className="mx-auto max-w-7xl px-5 pb-24 pt-20 sm:px-8 lg:pb-32">
+        <div className="reveal grid gap-10 lg:grid-cols-[1.1fr_1fr] lg:items-end">
+          <LineHeading tone="parchi">Designed for the clinics that need it most.</LineHeading>
+          <p className="max-w-[52ch] text-lg leading-relaxed text-dusk">Parchi is designed around the realities of crowded public OPDs: little time per patient, many languages, and patients who may not read the prescription they are handed.</p>
         </div>
-        <div className="reveal mt-14 grid gap-6 lg:grid-cols-2">
-          <div className="rounded-[28px] border hairline bg-white p-8">
-            <p className="flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.18em] text-jade"><UserRound className="h-4 w-4" />Who uses it</p>
-            <div className="mt-6 flex flex-wrap gap-2.5">{clinics.map((c) => <span key={c} className="rounded-full border hairline bg-cream px-4 py-2.5 font-medium text-forest">{c}</span>)}</div>
+        <div className="reveal mt-14 grid gap-10 lg:grid-cols-2">
+          <div>
+            <h3 className="font-sign text-[13px] font-semibold uppercase tracking-[0.12em] text-dusk [font-stretch:90%]">Who uses it</h3>
+            <ul className="mt-4 flex flex-wrap gap-2.5">{clinics.map((c) => <li key={c} className="rounded-[6px] bg-paper px-4 py-2.5 font-sign text-[17px] font-semibold text-kohl [font-stretch:92%]">{c}</li>)}</ul>
           </div>
-          <div className="rounded-[28px] bg-sage p-8">
-            <p className="flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.18em] text-forest"><Volume2 className="h-4 w-4" />Who it helps</p>
-            <div className="mt-6 flex flex-wrap gap-2.5">{people.map((c) => <span key={c} className="rounded-full bg-white px-4 py-2.5 font-medium text-forest">{c}</span>)}</div>
+          <div>
+            <h3 className="font-sign text-[13px] font-semibold uppercase tracking-[0.12em] text-dusk [font-stretch:90%]">Who it helps</h3>
+            <ul className="mt-4 flex flex-wrap gap-2.5">{people.map((c) => <li key={c} className="rounded-[6px] bg-paper-deep px-4 py-2.5 font-sign text-[17px] font-semibold text-kohl [font-stretch:92%]">{c}</li>)}</ul>
           </div>
         </div>
       </div>
@@ -662,10 +641,16 @@ function Bharat() {
   );
 }
 
-/* ---------------------------------- 9. safety ---------------------------------- */
+/* ---------------------------------- safety ---------------------------------- */
 
 function Safety() {
-  const flow = ["Doctor speaks", "Unverified AI draft", "Doctor reviews", "Doctor confirms", "Patient receives approved instructions"];
+  const flow: { label: string; form: "solid" | "dash" | "gate" }[] = [
+    { label: "Doctor speaks", form: "solid" },
+    { label: "Unverified AI draft", form: "dash" },
+    { label: "Doctor reviews", form: "dash" },
+    { label: "Doctor confirms", form: "gate" },
+    { label: "Patient receives approved instructions", form: "solid" },
+  ];
   const guards = [
     ["Recording consent", "The microphone stays off until the patient's consent is recorded."],
     ["Missing information is not guessed", "Doses, durations or timings that weren't said stay empty and block confirmation."],
@@ -673,38 +658,54 @@ function Safety() {
     ["No patient output before confirmation", "PDF and audio exist only for the doctor-confirmed version. Any edit invalidates them."],
   ];
   return (
-    <section className="bg-white">
+    <section className="bg-paper">
       <div className="mx-auto max-w-7xl px-5 py-24 sm:px-8 lg:py-32">
-        <div className="reveal max-w-3xl">
-          <Eyebrow>Safety and trust</Eyebrow>
-          <H2 className="mt-4">AI documents.<br /><span className="text-jade">The doctor decides.</span></H2>
+        <div className="reveal max-w-4xl">
+          <LineHeading tone="parchi" light>AI documents. <span className="text-peacock">The doctor decides.</span></LineHeading>
         </div>
-        <ol className="reveal mt-14 flex flex-col gap-3 lg:flex-row lg:items-stretch">
-          {flow.map((f, i) => (
-            <li key={f} className={`flex flex-1 items-center gap-3 rounded-2xl px-5 py-4 ${i === 3 ? "bg-forest text-cream" : i === 1 ? "bg-[#fff8e6] text-[#7a5300]" : "border hairline bg-cream text-forest"}`}>
-              <span className="font-display text-lg opacity-60">{i + 1}</span><span className="font-semibold leading-tight">{f}</span>
-            </li>
-          ))}
+
+        <ol className="reveal mt-16 grid gap-0 lg:grid-cols-5" aria-label="How a prescription moves from dictation to patient">
+          {flow.map((f, i) => {
+            const last = i === flow.length - 1;
+            const dashedNext = i < 3; // unverified until the doctor confirms
+            return (
+              <li key={f.label} className="relative flex gap-4 pb-8 lg:block lg:pb-0 lg:pr-6">
+                <div className="relative w-9 shrink-0 lg:h-9 lg:w-auto" aria-hidden>
+                  {!last && <span className={`absolute left-[14px] top-4 h-[calc(100%+2rem)] w-2 text-peacock lg:left-4 lg:right-0 lg:top-[14px] lg:h-2 lg:w-auto ${dashedNext ? "track-dash-y lg:track-dash-x" : "track-solid"}`} />}
+                  {f.form === "gate" ? (
+                    <span className="absolute left-0 top-0 grid h-9 w-9 place-items-center rounded-full border-[6px] border-peacock bg-paper-raised"><span className="h-3 w-3 rounded-full bg-paper" /></span>
+                  ) : (
+                    <span className={`absolute left-[5px] top-[5px] h-[26px] w-[26px] rounded-full border-[6px] ${f.form === "dash" ? "border-dashed border-haldi bg-paper" : "border-peacock bg-paper-raised"}`} />
+                  )}
+                </div>
+                <p className={`font-sign text-[19px] font-bold leading-tight [font-stretch:90%] lg:mt-5 ${f.form === "dash" ? "text-haldi" : "text-kohl"}`}>{f.label}</p>
+              </li>
+            );
+          })}
         </ol>
-        <div className="reveal mt-10 grid gap-px overflow-hidden rounded-[28px] border hairline bg-forest/10 sm:grid-cols-2 lg:grid-cols-4">
-          {guards.map(([t, d], i) => (
-            <div key={t} className="bg-white p-7">
-              <span className="font-display text-4xl font-semibold text-jade/30">{String(i + 1).padStart(2, "0")}</span>
-              <p className="mt-4 font-semibold text-forest">{t}</p>
-              <p className="mt-2 text-sm leading-relaxed text-mute">{d}</p>
+        <p className="mt-6 text-[14px] text-dusk">Dashed: unverified, not yet usable. Solid: approved by the doctor.</p>
+
+        <dl className="reveal mt-16 grid gap-x-12 border-t border-kohl/15 sm:grid-cols-2">
+          {guards.map(([t, d]) => (
+            <div key={t} className="flex gap-4 border-b border-kohl/15 py-7">
+              <ShieldCheck className="mt-1 h-5 w-5 shrink-0 text-peacock" aria-hidden />
+              <div>
+                <dt className="font-sign text-xl font-bold text-kohl [font-stretch:92%]">{t}</dt>
+                <dd className="mt-1.5 max-w-[48ch] leading-relaxed text-dusk">{d}</dd>
+              </div>
             </div>
           ))}
-        </div>
-        <div className="reveal mt-10 flex flex-col items-start justify-between gap-4 rounded-2xl border hairline bg-cream px-6 py-5 sm:flex-row sm:items-center">
-          <p className="max-w-2xl text-forest">Parchi never independently diagnoses, recommends treatment or prescribes medicines.</p>
-          <span className="inline-flex shrink-0 items-center gap-2 text-sm font-medium text-mute"><ShieldCheck className="h-4 w-4 text-jade" />Healthcare documentation prototype. Not for clinical use.</span>
+        </dl>
+        <div className="reveal mt-12 flex flex-col items-start justify-between gap-4 rounded-[14px] bg-paper-raised px-6 py-5 text-kohl sm:flex-row sm:items-center">
+          <p className="max-w-2xl font-sign text-lg font-semibold [font-stretch:92%]">Parchi never independently diagnoses, recommends treatment or prescribes medicines.</p>
+          <span className="inline-flex shrink-0 items-center gap-2 text-sm font-medium text-dusk"><BadgeCheck className="h-4 w-4 text-peacock-deep" />Pilot version. Not yet for clinical use.</span>
         </div>
       </div>
     </section>
   );
 }
 
-/* ---------------------------------- 10. technology ---------------------------------- */
+/* ---------------------------------- technology ---------------------------------- */
 
 function Technology() {
   const tech = [
@@ -712,24 +713,22 @@ function Technology() {
     { icon: <Sparkles className="h-5 w-5" />, name: "Google Gemini", what: "Structured prescription extraction and corrections" },
     { icon: <Server className="h-5 w-5" />, name: "Next.js", what: "Responsive web application" },
     { icon: <Container className="h-5 w-5" />, name: "Docker", what: "Reproducible startup without secret keys" },
-    { icon: <Cloud className="h-5 w-5" />, name: "Google Cloud Run", what: "Live application hosting" },
+    { icon: <Cloud className="h-5 w-5" />, name: "Google Cloud Run", what: "Hosting" },
+    { icon: <PhoneCall className="h-5 w-5" />, name: "Twilio", what: "Phone calls that work on any phone" },
   ];
   return (
-    <section className="border-t hairline bg-cream">
+    <section className="bg-paper-raised text-kohl">
       <div className="mx-auto max-w-7xl px-5 py-24 sm:px-8 lg:py-28">
-        <div className="reveal grid gap-10 lg:grid-cols-[1fr_1fr] lg:items-end">
-          <div>
-            <Eyebrow>Technology and resilience</Eyebrow>
-            <H2 className="mt-4">Built with AI.<br /><span className="text-jade">Designed to survive without it.</span></H2>
-          </div>
-          <p className="max-w-xl text-lg leading-relaxed text-mute">Parchi starts without any API keys. The sample dictation, typed transcripts, the offline draft parser, doctor review, the PDF and a device-voice fallback keep working when cloud AI is unavailable — with less multilingual understanding than the AI path.</p>
+        <div className="reveal grid gap-10 lg:grid-cols-2 lg:items-end">
+          <LineHeading tone="cobalt">Built with AI. <span className="text-neel">Designed to survive without it.</span></LineHeading>
+          <p className="max-w-[52ch] text-lg leading-relaxed text-dusk">Parchi starts without any API keys. The sample dictation, typed transcripts, the offline draft parser, doctor review, the PDF and a device-voice fallback keep working when cloud AI is unavailable, with less multilingual understanding than the AI path.</p>
         </div>
-        <ul className="reveal mt-14 grid gap-px overflow-hidden rounded-[24px] border hairline bg-forest/10 sm:grid-cols-2 lg:grid-cols-5">
+        <ul className="reveal mt-14 border-t border-kohl/15">
           {tech.map((t) => (
-            <li key={t.name} className="bg-white p-6 transition hover:bg-sage/40">
-              <span className="grid h-10 w-10 place-items-center rounded-full bg-sage text-forest">{t.icon}</span>
-              <p className="mt-4 font-semibold text-forest">{t.name}</p>
-              <p className="mt-1 text-sm leading-relaxed text-mute">{t.what}</p>
+            <li key={t.name} className="grid grid-cols-[auto_1fr] items-center gap-x-5 gap-y-1 border-b border-kohl/15 py-5 sm:grid-cols-[auto_14rem_1fr]">
+              <span className="grid h-10 w-10 place-items-center rounded-full bg-paper text-kohl">{t.icon}</span>
+              <p className="font-sign text-xl font-bold [font-stretch:92%]">{t.name}</p>
+              <p className="col-start-2 text-dusk sm:col-start-3">{t.what}</p>
             </li>
           ))}
         </ul>
@@ -738,23 +737,25 @@ function Technology() {
   );
 }
 
-/* ---------------------------------- 11. final CTA + footer ---------------------------------- */
+/* ---------------------------------- terminus ---------------------------------- */
 
 function FinalCta() {
   return (
-    <section className="relative overflow-hidden bg-forest text-cream">
-      <div className="pointer-events-none absolute -right-40 -top-40 h-[480px] w-[480px] rounded-full border border-white/5" aria-hidden />
-      <div className="pointer-events-none absolute -right-20 -top-20 h-[320px] w-[320px] rounded-full border border-white/5" aria-hidden />
+    <section className="relative overflow-hidden bg-paper">
       <div className="relative mx-auto max-w-7xl px-5 py-28 sm:px-8 lg:py-36">
-        <h2 className="reveal max-w-5xl font-display text-[clamp(2.4rem,5.6vw,4.8rem)] font-semibold leading-[1.02] tracking-[-0.025em]">
-          The doctor shouldn&apos;t have to type.<br /><span className="text-[#7fd3bd]">The patient shouldn&apos;t have to read.</span>
+        <div className="flex items-center gap-4" aria-hidden>
+          <span className="h-2 w-24 rounded-full bg-peacock" />
+          <span className="grid h-12 w-12 place-items-center rounded-full border-[7px] border-peacock bg-paper-raised"><span className="h-3.5 w-3.5 rounded-full bg-paper" /></span>
+        </div>
+        <h2 className="reveal mt-10 max-w-5xl font-sign text-[clamp(2.5rem,5.6vw,5rem)] font-bold leading-[1] tracking-[-0.02em] text-kohl [font-stretch:88%] [text-wrap:balance]">
+          The doctor shouldn&apos;t have to type. <span className="text-peacock">The patient shouldn&apos;t have to read.</span>
         </h2>
-        <p className="mt-8 font-display text-2xl italic text-cream/70">Bolkar likho. Samajhkar lo.</p>
+        <p lang="hi" className="mt-8 font-sign text-[clamp(1.4rem,2.4vw,2rem)] font-medium text-dusk">बोलकर लिखो। समझकर लो।</p>
         <div className="mt-12 flex flex-wrap gap-3">
-          <Link href="/dashboard" className="group inline-flex items-center gap-2 rounded-full bg-cream px-8 py-4 text-base font-semibold text-forest transition hover:bg-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#7fd3bd]/40">
-            Experience Parchi <ArrowRight className="h-5 w-5 transition group-hover:translate-x-0.5" aria-hidden />
+          <Link href="/dashboard" className="group inline-flex items-center gap-2 rounded-full bg-peacock px-8 py-4 font-sign text-lg font-bold text-paper-raised transition-colors hover:bg-peacock-deep [font-stretch:92%]">
+            Experience Parchi <ArrowRight className="h-5 w-5 transition-transform group-hover:translate-x-0.5" aria-hidden />
           </Link>
-          <a href="#how-it-works" className="inline-flex items-center gap-2 rounded-full border border-white/20 px-7 py-4 text-base font-semibold text-cream transition hover:bg-white/10">See how it works</a>
+          <a href="#how-it-works" className="inline-flex items-center gap-2 rounded-full border border-kohl/25 px-7 py-4 font-sign text-lg font-semibold text-kohl transition-colors hover:bg-kohl/10 [font-stretch:92%]">See how it works</a>
         </div>
       </div>
     </section>
@@ -763,17 +764,17 @@ function FinalCta() {
 
 function Footer() {
   return (
-    <footer className="bg-forest-deep text-cream/70">
+    <footer className="border-t border-kohl/10 bg-paper-deep text-dusk">
       <div className="mx-auto flex max-w-7xl flex-col gap-6 px-5 py-10 sm:px-8 md:flex-row md:items-center md:justify-between">
         <div className="flex items-center gap-3">
-          <BrandMark inverted className="h-8 w-8" />
+          <BrandMark className="h-8 w-8" />
           <div>
-            <p className="font-display text-lg font-semibold text-cream">Parchi</p>
-            <p className="text-xs">Built for the Scaler × Wispr Flow Hackathon.</p>
+            <p className="font-sign text-lg font-bold text-kohl">Parchi</p>
+            <p className="text-[13px]">Built for the Scaler × Wispr Flow Hackathon.</p>
           </div>
         </div>
-        <p className="text-xs md:max-w-sm md:text-center">Healthcare documentation prototype using synthetic data. Not for clinical use. Parchi does not diagnose or prescribe.</p>
-        <a href={REPO} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 text-sm font-medium text-cream hover:text-[#7fd3bd]"><Code2 className="h-4 w-4" />GitHub repository</a>
+        <p className="text-[13px] md:max-w-sm md:text-center">Pilot version, not yet for clinical use. Parchi does not diagnose or prescribe.</p>
+        <a href={REPO} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 text-sm font-medium text-kohl hover:text-peacock"><Code2 className="h-4 w-4" />GitHub repository</a>
       </div>
     </footer>
   );

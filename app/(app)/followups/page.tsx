@@ -25,15 +25,17 @@ export default function FollowUpsPage() {
 
   return (
     <div className="space-y-8">
-      <div className="flex items-start gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
-        <PhoneOff className="mt-0.5 h-5 w-5 shrink-0" />
-        <p><strong>{callsOn ? "Simulation by default." : "Simulation only."}</strong> {callsOn ? "\u201cSimulate Follow-up\u201d places no call. \u201cPlace real call\u201d rings an allow-listed demo number via Twilio. " : "No calls, SMS or WhatsApp messages are placed. "}Use &ldquo;Simulate Follow-up&rdquo; to demo the patient check-in flow with synthetic data.</p>
+      <div className={`flex items-start gap-3 rounded-2xl border p-4 text-sm ${callsOn ? "border-emerald-200 bg-emerald-50 text-emerald-950" : "border-amber-300 bg-amber-50 text-amber-950"}`}>
+        {callsOn ? <Phone className="mt-0.5 h-5 w-5 shrink-0" /> : <PhoneOff className="mt-0.5 h-5 w-5 shrink-0" />}
+        <p>{callsOn
+          ? <><strong>Calls are live.</strong> &ldquo;Call patient&rdquo; rings the patient&apos;s phone. Any phone works, no internet needed. They press 1, enter their PIN and hear your approved instructions in Hindi or Marathi. Pressing 2 asks the clinic for help and puts them on the list below.</>
+          : <><strong>Calling is switched off on this server.</strong> You can still try the check-in with &ldquo;Preview check-in&rdquo;. It places no call.</>}</p>
       </div>
 
       <section>
-        <SectionTitle eyebrow="Priority" title={<span className="flex items-center gap-2"><AlertTriangle className="h-5 w-5 text-red-600" /> Needs Attention</span>} />
+        <SectionTitle eyebrow="Priority" title={<span className="flex items-center gap-2"><AlertTriangle className="h-5 w-5 text-red-600" /> Needs attention</span>} />
         {attention.length === 0 ? (
-          <Empty icon={<CheckCircle2 className="h-6 w-6" />} title="Nobody needs attention" body="Patients who press 2 in a simulated follow-up appear here." />
+          <Empty icon={<CheckCircle2 className="h-6 w-6" />} title="Nobody needs attention" body="Patients who press 2 on a call, asking for help, appear here." />
         ) : (
           <div className="space-y-3">
             {attention.map((r) => (
@@ -41,7 +43,7 @@ export default function FollowUpsPage() {
                 <div className="grid h-11 w-11 place-items-center rounded-xl bg-red-100 text-red-700"><AlertTriangle className="h-5 w-5" /></div>
                 <div className="min-w-0 flex-1">
                   <p className="font-semibold text-teal-950">{patient(r.patientId).name}</p>
-                  <p className="text-sm text-red-800">Pressed 2 — needs attention · {r.followUp.at && fmtDateTime(r.followUp.at)}</p>
+                  <p className="text-sm text-red-800">Asked for help · {r.followUp.at && fmtDateTime(r.followUp.at)}</p>
                 </div>
                 <Badge tone="red">Needs attention</Badge>
                 <LinkButton href={`/rx/${r.id}`} variant="secondary" className="px-3 py-1.5 text-xs">View prescription</LinkButton>
@@ -53,9 +55,9 @@ export default function FollowUpsPage() {
       </section>
 
       <section>
-        <SectionTitle eyebrow="Confirmed prescriptions" title="Follow-up queue" />
+        <SectionTitle eyebrow="Approved prescriptions" title="Follow-up calls" />
         {others.length === 0 ? (
-          <Empty icon={<BellRing className="h-6 w-6" />} title="No confirmed prescriptions" body="Confirm a prescription first; then you can simulate a follow-up." action={<LinkButton href="/new">New Prescription</LinkButton>} />
+          <Empty icon={<BellRing className="h-6 w-6" />} title="No approved prescriptions yet" body="Approve a prescription first. Then you can call the patient from here." action={<LinkButton href="/new">New Prescription</LinkButton>} />
         ) : (
           <div className="grid gap-3 md:grid-cols-2">
             {others.map((r) => (
@@ -68,8 +70,8 @@ export default function FollowUpsPage() {
                   {r.followUp.status === "better" && <Badge tone="green"><Smile className="h-3.5 w-3.5" /> Feeling better</Badge>}
                   {r.followUp.status === "resolved" && <Badge tone="teal">Reviewed</Badge>}
                 </div>
-                <Button variant="secondary" className="mt-3 px-3 py-2 text-xs" onClick={() => setSim(r.id)}><BellRing className="h-3.5 w-3.5" /> Simulate Follow-up</Button>
-                {callsOn && <Button variant="secondary" className="ml-2 mt-3 px-3 py-2 text-xs" onClick={() => setCallRx(r.id)}><Phone className="h-3.5 w-3.5" /> Place real call</Button>}
+                <Button variant="secondary" className="mt-3 px-3 py-2 text-xs" onClick={() => setSim(r.id)}><BellRing className="h-3.5 w-3.5" /> Preview check-in</Button>
+                {callsOn && <Button className="ml-2 mt-3 px-3 py-2 text-xs" onClick={() => setCallRx(r.id)}><Phone className="h-3.5 w-3.5" /> Call patient</Button>}
               </Card>
             ))}
           </div>
@@ -87,15 +89,15 @@ function SimDialog({ rx, patient, onClose }: { rx: Prescription; patient: Patien
   const choose = (s: "better" | "attention") => { actions.setFollowUp(rx.id, s); setAnswered(s); };
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-teal-950/60 p-4 backdrop-blur-sm" onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-label="Simulated follow-up" className="w-full max-w-sm overflow-hidden rounded-[2rem] border-8 border-slate-900 bg-teal-950 text-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-between bg-amber-300 px-4 py-1.5 text-xs font-bold text-amber-950">SIMULATION — NO CALL PLACED <button onClick={onClose} aria-label="Close"><X className="h-4 w-4" /></button></div>
+      <div role="dialog" aria-modal="true" aria-label="Check-in preview" className="w-full max-w-sm overflow-hidden rounded-[2rem] border-8 border-slate-900 bg-teal-950 text-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between bg-amber-300 px-4 py-1.5 text-xs font-bold text-amber-950">PREVIEW · NO CALL IS PLACED <button onClick={onClose} aria-label="Close"><X className="h-4 w-4" /></button></div>
         <div className="p-6 text-center">
-          <p className="text-xs uppercase tracking-widest text-teal-300">Parchi follow-up (demo)</p>
+          <p className="text-xs uppercase tracking-widest text-teal-300">Parchi check-in</p>
           <p className="mt-1 font-display text-xl">{patient.name}</p>
           <p lang="hi" className="mt-5 rounded-2xl bg-white/10 p-4 text-left text-[15px] leading-relaxed">{FOLLOW_UP_PROMPT_HI(patient.name.split(" ")[0])}</p>
           {answered ? (
             <div className={`mt-6 rounded-2xl p-4 ${answered === "better" ? "bg-emerald-500/20 text-emerald-100" : "bg-red-500/25 text-red-100"}`}>
-              {answered === "better" ? "Recorded: 1 — Feeling better." : "Recorded: 2 — Needs attention. Moved to the Needs Attention list."}
+              {answered === "better" ? "Saved: 1, feeling better." : "Saved: 2, needs help. Added to the Needs attention list."}
               <Button variant="secondary" className="mt-3 w-full" onClick={onClose}>Done</Button>
             </div>
           ) : (

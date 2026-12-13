@@ -10,14 +10,28 @@
   --color-teal-900: #0f4c4c;
   --color-teal-800: #145e5e;
   --font-sans: "Inter", "Segoe UI", ui-sans-serif, system-ui, -apple-system, "Noto Sans Devanagari", "Nirmala UI", sans-serif;
-  /* Landing palette */
-  --color-cream: #f7f5ed;
-  --color-forest: #103d3b;
-  --color-forest-deep: #0b2c2a;
-  --color-jade: #00866a;
-  --color-sage: #e2ebe1;
-  --color-mute: #526461;
-  --font-display: "Fraunces", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  /* Landing world: a warm clay diorama. Haldi paper, kohl ink, sindoor for what goes wrong, peacock for Parchi. */
+  --color-paper: #f6ecdb;
+  --color-paper-deep: #ecdcc2;
+  --color-paper-raised: #fffaf1;
+  --color-kohl: #2a1b2d;
+  --color-kohl-soft: #4a3549;
+  --color-dusk: #6f5a6d;
+  --color-peacock: #087569;
+  --color-peacock-deep: #055a51;
+  --color-peacock-light: #bfe5dc;
+  --color-sindoor: #d9412a;
+  --color-sindoor-deep: #a8301c;
+  --color-haldi: #f0a42b;
+  --color-neel: #4b4fc4;
+  --font-display: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+}
+
+@theme inline {
+  --font-sign: var(--nf-sign), "Nirmala UI", ui-sans-serif, system-ui, sans-serif;
+  --font-text: var(--nf-text), "Nirmala UI", ui-sans-serif, system-ui, sans-serif;
+  --font-led: var(--nf-led), ui-monospace, monospace;
+  --font-hand: var(--nf-hand), "Nirmala UI", cursive;
 }
 
 html { background: var(--color-ivory); color: var(--color-ink); }
@@ -62,13 +76,48 @@ body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
   .no-print { display: none !important; }
 }
 
-/* ---------- Landing page ---------- */
+/* ---------- Landing page: the line map ---------- */
 html { scroll-behavior: smooth; }
-.landing { background: var(--color-cream); color: var(--color-forest); }
-.landing ::selection { background: #00866a33; }
-.hairline { border-color: rgb(16 61 59 / 0.12); }
-.soft-shadow { box-shadow: 0 1px 0 rgb(16 61 59 / 0.04), 0 24px 48px -28px rgb(16 61 59 / 0.35); }
-.grain { background-image: radial-gradient(rgb(16 61 59 / 0.06) 1px, transparent 1px); background-size: 22px 22px; }
+.landing { background: var(--color-paper); color: var(--color-kohl); font-family: var(--nf-text), "Nirmala UI", ui-sans-serif, system-ui, sans-serif; }
+.landing ::selection { background: var(--color-haldi); color: var(--color-kohl); }
+.landing :focus-visible { outline: 3px solid var(--color-haldi); outline-offset: 3px; border-radius: 6px; }
+.landing a { text-underline-offset: 0.2em; }
+.landing .tnum { font-variant-numeric: tabular-nums; }
+.landing { scrollbar-color: var(--color-dusk) var(--color-paper-deep); }
+
+/* line forms: state is carried by the line, not only by its colour */
+@utility track-solid { background: currentColor; }
+@utility track-dash-x { background: repeating-linear-gradient(90deg, currentColor 0 16px, transparent 16px 26px); }
+@utility track-dash-y { background: repeating-linear-gradient(180deg, currentColor 0 16px, transparent 16px 26px); }
+
+/* LED panel: dim matrix behind lit amber dots */
+.led-panel {
+  background-color: #070707;
+  background-image: radial-gradient(rgb(242 169 0 / 0.09) 1px, transparent 1.6px);
+  background-size: 6px 6px;
+}
+.led-glow { text-shadow: 0 0 6px rgb(242 169 0 / 0.55), 0 0 18px rgb(242 169 0 / 0.25); }
+
+@keyframes led-roll { from { transform: translateY(-55%); opacity: 0; } to { transform: none; opacity: 1; } }
+.led-digit { display: inline-block; animation: led-roll 0.32s cubic-bezier(0.16, 1, 0.3, 1) both; }
+
+/* departure-board notice flip */
+@keyframes notice-flip { 0% { transform: perspective(400px) rotateX(-55deg); background-color: var(--color-haldi); color: var(--color-kohl); } 55% { transform: none; background-color: var(--color-haldi); color: var(--color-kohl); } 100% { transform: none; } }
+.notice-flip { transform-origin: top center; animation: notice-flip 0.55s cubic-bezier(0.16, 1, 0.3, 1) both; animation-delay: calc(var(--i, 0) * 420ms + 250ms); }
+
+/* a line drawing itself, station by station */
+@keyframes draw-x { from { transform: scaleX(0); } to { transform: none; } }
+@keyframes draw-y { from { transform: scaleY(0); } to { transform: none; } }
+.draw { transform-origin: top left; animation: draw-y 0.5s cubic-bezier(0.65, 0, 0.35, 1) both; animation-delay: calc(var(--i, 0) * 260ms); }
+@media (min-width: 1024px) { .draw { animation-name: draw-x; } }
+
+@keyframes stop-in { from { transform: scale(0.7); } to { transform: none; } }
+.stop-in { animation: stop-in 0.45s cubic-bezier(0.16, 1, 0.3, 1) both; animation-delay: calc(var(--i, 0) * 260ms + 180ms); }
+
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@supports (animation-timeline: view()) {
+  .reveal { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% entry 35%; }
+}
 
 @keyframes wave { 0%, 100% { transform: scaleY(0.35); } 50% { transform: scaleY(1); } }
 .wave span { display: inline-block; width: 3px; border-radius: 9999px; transform-origin: center; animation: wave 1.2s ease-in-out infinite; }
@@ -76,18 +125,7 @@ html { scroll-behavior: smooth; }
 .wave span:nth-child(4n+1) { animation-duration: 1.4s; }
 .wave span:nth-child(5n+2) { animation-delay: -0.4s; }
 
-@keyframes rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
-.rise { animation: rise 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
-.rise-2 { animation-delay: 0.12s; } .rise-3 { animation-delay: 0.24s; } .rise-4 { animation-delay: 0.36s; }
-
-@supports (animation-timeline: view()) {
-  .reveal { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% entry 40%; }
-}
-
-@keyframes dash { to { stroke-dashoffset: -24; } }
-.flow-line { stroke-dasharray: 6 6; animation: dash 1.4s linear infinite; }
-
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  .wave span, .rise, .reveal, .flow-line, .pulse-ring::before, .pulse-ring::after { animation: none !important; }
+  .wave span, .reveal, .pulse-ring::before, .pulse-ring::after, .led-digit, .notice-flip, .draw, .stop-in { animation: none !important; }
 }

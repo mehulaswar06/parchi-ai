@@ -10,10 +10,10 @@ export const toPatientDraft = (p: Patient): PatientDraft => ({ id: p.id, name: p
 
 export function patientErrors(p: PatientDraft): Partial<Record<keyof PatientDraft, string>> {
   const e: Partial<Record<keyof PatientDraft, string>> = {};
-  if (p.name.trim().length < 2) e.name = "Enter the patient's name (synthetic).";
+  if (p.name.trim().length < 2) e.name = "Enter the patient's name.";
   const age = Number(p.age);
   if (p.age === "" || !Number.isInteger(age) || age < 0 || age > 120) e.age = "Age must be 0–120.";
-  if (p.phone && !/^\+?[\d\s-]{8,16}$/.test(p.phone)) e.phone = "Use digits only (synthetic number).";
+  if (p.phone && !/^\+?[\d\s-]{8,16}$/.test(p.phone)) e.phone = "Use digits only, for example +91 98765 43210.";
   return e;
 }
 
@@ -24,7 +24,7 @@ export function PatientForm({ value, onChange, showErrors }: { value: PatientDra
     <div className="grid grid-cols-2 gap-4">
       <label className="col-span-2">
         <Label>Name</Label>
-        <input className={`field ${errors.name ? "field-missing" : ""}`} value={value.name} onChange={(e) => set("name", e.target.value)} placeholder="e.g. Meena Yadav (Synthetic)" autoComplete="off" />
+        <input className={`field ${errors.name ? "field-missing" : ""}`} value={value.name} onChange={(e) => set("name", e.target.value)} placeholder="e.g. Meena Yadav" autoComplete="off" />
         {errors.name && <span className="mt-1 block text-xs text-red-600">{errors.name}</span>}
       </label>
       <label>
@@ -53,13 +53,13 @@ export function PatientForm({ value, onChange, showErrors }: { value: PatientDra
         </div>
       </fieldset>
       <label className="col-span-2 sm:col-span-1">
-        <Label hint="optional · synthetic only">Phone</Label>
+        <Label hint="optional · needed for calls">Phone</Label>
         <input className={`field ${errors.phone ? "field-missing" : ""}`} inputMode="tel" value={value.phone} onChange={(e) => set("phone", e.target.value)} placeholder="+91 90000 00000" />
         {errors.phone && <span className="mt-1 block text-xs text-red-600">{errors.phone}</span>}
       </label>
       <label className="col-span-2 flex cursor-pointer items-start gap-2 text-sm">
         <input type="checkbox" className="mt-0.5 h-4 w-4 accent-emerald-600" checked={value.communicationConsent} onChange={(e) => set("communicationConsent", e.target.checked)} />
-        <span><span className="font-medium text-teal-950">Patient agrees to follow-up messages</span> <span className="text-muted">— recorded for later reminders; nothing is sent by this prototype.</span></span>
+        <span><span className="font-medium text-teal-950">Patient agrees to calls and reminders about their prescription</span> <span className="text-muted">— Parchi only contacts patients who have said yes.</span></span>
       </label>
     </div>
   );

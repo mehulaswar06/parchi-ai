@@ -15,8 +15,8 @@ export function DataModeBar() {
       <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-3 gap-y-1 px-4 py-1.5">
         {cloud ? (
           <>
-            <span className="flex items-center gap-1.5 font-semibold"><Cloud className="h-3.5 w-3.5" aria-hidden /> Cloud demo data</span>
-            <span>Postgres · synthetic environment <code className="font-mono">{s.environment}</code> · available to other signed-in sessions</span>
+            <span className="flex items-center gap-1.5 font-semibold"><Cloud className="h-3.5 w-3.5" aria-hidden /> Clinic workspace</span>
+            <span>Shared workspace <code className="font-mono">{s.environment}</code> · visible to everyone signed in</span>
             <span className="ml-auto flex items-center gap-3" aria-live="polite">
               {s.syncError ? (
                 <span className="flex items-center gap-1 font-semibold"><AlertTriangle className="h-3.5 w-3.5" /> {s.syncError}</span>
@@ -31,9 +31,9 @@ export function DataModeBar() {
           </>
         ) : s.mode === "local" ? (
           <>
-            <span className="flex items-center gap-1.5 font-semibold text-teal-950"><HardDrive className="h-3.5 w-3.5" aria-hidden /> Browser-only demo data</span>
-            <span>Saved in this browser only — not shared with other devices or sessions.</span>
-            {s.cloudAvailable && <button className="ml-auto font-semibold text-emerald-800 underline-offset-2 hover:underline" onClick={() => void dataMode.useCloud()}>Use cloud demo data</button>}
+            <span className="flex items-center gap-1.5 font-semibold text-teal-950"><HardDrive className="h-3.5 w-3.5" aria-hidden /> This browser only</span>
+            <span>Nothing here is shared with other devices.</span>
+            {s.cloudAvailable && <button className="ml-auto font-semibold text-emerald-800 underline-offset-2 hover:underline" onClick={() => void dataMode.useCloud()}>Switch to the clinic workspace</button>}
           </>
         ) : null}
       </div>
@@ -61,19 +61,19 @@ export function DataGate({ children }: { children: ReactNode }) {
     <div className="mx-auto max-w-md py-10">
       <Card className="p-6">
         <div className="mb-4 grid h-11 w-11 place-items-center rounded-xl bg-teal-900 text-white"><KeyRound className="h-5 w-5" /></div>
-        <h1 className="font-display text-2xl font-semibold text-teal-950">Cloud demo data</h1>
+        <h1 className="font-display text-2xl font-semibold text-teal-950">Clinic workspace</h1>
         <p className="mt-2 text-sm text-muted">
-          This server keeps a shared, <strong>synthetic-only</strong> demo environment in Postgres. Enter the demo access code to open it.
-          Never enter real patient information.
+          Patients and prescriptions here are shared with everyone signed in to this clinic. Enter the access code to open it.
+          Use test patients only, never real patient details.
         </p>
         <form className="mt-5 space-y-3" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
-          <input className="field" type="password" autoComplete="off" placeholder="Demo access code" value={code} onChange={(e) => setCode(e.target.value)} aria-label="Demo access code" />
+          <input className="field" type="password" autoComplete="off" placeholder="Access code" value={code} onChange={(e) => setCode(e.target.value)} aria-label="Workspace access code" />
           {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-          <Button type="submit" className="w-full" disabled={!code.trim() || busy}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Cloud className="h-4 w-4" />} Open cloud demo data</Button>
+          <Button type="submit" className="w-full" disabled={!code.trim() || busy}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Cloud className="h-4 w-4" />} Open workspace</Button>
         </form>
         <div className="mt-5 border-t border-line pt-4 text-sm">
-          <button className="font-semibold text-teal-900 underline-offset-2 hover:underline" onClick={() => dataMode.useBrowserOnly()}>Continue with browser-only data instead</button>
-          <p className="mt-1 text-xs text-muted">Stored only in this browser; not shared across devices.</p>
+          <button className="font-semibold text-teal-900 underline-offset-2 hover:underline" onClick={() => dataMode.useBrowserOnly()}>Use this browser only instead</button>
+          <p className="mt-1 text-xs text-muted">Your work stays on this device and isn't shared.</p>
         </div>
       </Card>
     </div>

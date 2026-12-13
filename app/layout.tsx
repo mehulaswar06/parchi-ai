@@ -3,7 +3,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Parchi — The doctor speaks. The patient understands.",
-  description: "Parchi turns a doctor's spoken instructions into a doctor-approved prescription and patient audio in Hindi or Marathi. Healthcare documentation prototype — not for clinical use.",
+  description: "Parchi turns a doctor's spoken instructions into a doctor-approved prescription and patient audio in Hindi or Marathi. Doctors stay in control of every prescription.",
 };
 
 export const viewport: Viewport = { themeColor: "#0f4c4c", width: "device-width", initialScale: 1 };

@@ -41,10 +41,10 @@ export default function PatientsPage() {
 
   return (
     <div className="space-y-6">
-      <SectionTitle eyebrow="Synthetic records only" title="Patients" action={<Button onClick={() => open("new")}><UserPlus className="h-4 w-4" /> Add patient</Button>} />
+      <SectionTitle eyebrow="Records" title="Patients" action={<Button onClick={() => open("new")}><UserPlus className="h-4 w-4" /> Add patient</Button>} />
       {editing === "new" && editor}
       {db.patients.length === 0 ? (
-        <Empty icon={<Users className="h-6 w-6" />} title="No patients" body="Add a synthetic patient to begin." />
+        <Empty icon={<Users className="h-6 w-6" />} title="No patients yet" body="Add a patient to start their first prescription." />
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
           {db.patients.map((p) =>
@@ -53,9 +53,9 @@ export default function PatientsPage() {
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <p className="font-display text-lg font-semibold text-teal-950">{p.name}</p>
-                    <p className="text-sm text-muted">{p.age ?? "—"} y · {p.sex} · {p.language === "hi" ? "Hindi" : "Marathi"} · {p.phone || "no phone"}</p>
+                    <p className="text-sm text-muted">{p.age ?? "—"} y · {p.sex} · {p.language === "hi" ? "Hindi" : "Marathi"} · {p.phone || "no phone number"}</p>
                   </div>
-                  {p.seeded && <Badge>Seeded</Badge>}
+                  {p.seeded && <Badge>Sample</Badge>}
                 </div>
                 <div className="mt-3 space-y-1">
                   {db.prescriptions.filter((r) => r.patientId === p.id).map((r) => (

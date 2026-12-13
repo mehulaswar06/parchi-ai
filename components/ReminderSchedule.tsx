@@ -84,7 +84,7 @@ function ScheduleRow({ s, med, events, busy, run }: {
   const name = med.verifiedName ?? med.spokenName;
   const needsInput = editing || !!s.needsInput;
   const tone = { active: "green", pending_acceptance: "amber", not_schedulable: "neutral", cancelled: "neutral", superseded: "neutral", completed: "teal" } as const;
-  const statusLabel = { active: "Reminders on", pending_acceptance: "Awaiting your acceptance", not_schedulable: "Not scheduled", cancelled: "Reminders skipped", superseded: "Superseded", completed: "Course completed" }[s.status];
+  const statusLabel = { active: "Reminders on", pending_acceptance: "Awaiting your acceptance", not_schedulable: "Not scheduled", cancelled: "Reminders skipped", superseded: "Replaced by a newer version", completed: "Course completed" }[s.status];
 
   const save = () => run(s.id, () => actions.acceptSchedule(s.id, {
     ...(s.slots.length ? { times: Object.fromEntries(Object.entries(times).filter(([, t]) => t)) } : {}),
@@ -148,7 +148,7 @@ function ScheduleRow({ s, med, events, busy, run }: {
             <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
               <dt className="text-muted">Start</dt><dd className="font-medium text-teal-950">{fmtDate(s.startDate)}</dd>
               <dt className="text-muted">End</dt><dd className="font-medium text-teal-950">{fmtDate(s.endDate)}</dd>
-              <dt className="text-muted">Administrations</dt><dd className="font-medium text-teal-950">{s.administrations ?? "—"}</dd>
+              <dt className="text-muted">Doses</dt><dd className="font-medium text-teal-950">{s.administrations ?? "—"}</dd>
               <dt className="text-muted">Course total</dt>
               <dd className="font-medium text-teal-950">{med.quantity.totalLabel ?? (s.totalUnits ? `${s.totalUnits} ${s.unitType ?? ""}` : "—")}{s.reconciliation === "differs" && <span className="block text-xs text-red-700">Differs from the approved total — check.</span>}</dd>
               {s.status === "active" && <><dt className="text-muted">Upcoming</dt><dd className="font-medium text-teal-950">{upcoming.length} of {scheduled.length}{upcoming[0] ? ` · next ${fmtDate(upcoming[0].localDate)} ${fmtTime12(upcoming[0].localTime)}` : ""}</dd></>}

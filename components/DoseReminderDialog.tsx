@@ -60,10 +60,10 @@ export function DoseReminderDialog({ dose, patientName, onClose, onFinished }: {
         )}
         {(phase === "calling" || phase === "answered") && (
           <p className="mt-5 flex items-center gap-2 rounded-2xl bg-teal-50 p-4 text-sm text-teal-900"><Loader2 className="h-4 w-4 animate-spin" />
-            {phase === "calling" ? "Calling… waiting for the patient to answer." : "Answered — waiting for the patient to respond."}</p>
+            {phase === "calling" ? "Ringing… waiting for the patient to pick up." : "Picked up. Waiting for the patient to respond."}</p>
         )}
         {phase === "done" && <div className="mt-5 rounded-2xl bg-emerald-50 p-4 text-sm text-emerald-900">The call finished. The dose status below shows what the patient reported.<Button variant="secondary" className="mt-3 w-full" onClick={onClose}>Done</Button></div>}
-        {phase === "timeout" && <div className="mt-5 rounded-2xl bg-amber-50 p-4 text-sm text-amber-900">No answer or no key press. The dose is still open.<Button variant="secondary" className="mt-3 w-full" onClick={onClose}>Close</Button></div>}
+        {phase === "timeout" && <div className="mt-5 rounded-2xl bg-amber-50 p-4 text-sm text-amber-900">Nobody answered or pressed a key. The dose is still marked as open.<Button variant="secondary" className="mt-3 w-full" onClick={onClose}>Close</Button></div>}
         {phase === "error" && <div className="mt-5 rounded-2xl bg-red-50 p-4 text-sm text-red-900">{error}<Button variant="secondary" className="mt-3 w-full" onClick={() => setPhase("form")}>Back</Button></div>}
       </div>
     </div>

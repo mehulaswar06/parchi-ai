@@ -48,15 +48,15 @@ function ActivityView() {
 
   const callPatient = async () => {
     const rx = db?.prescriptions.find((r) => r.patientId === patientId && isConfirmed(r));
-    if (!rx) { setActionMessage("Confirm a prescription before calling."); return; }
+    if (!rx) { setActionMessage("Approve a prescription before calling."); return; }
     const res = await fetch("/api/calls/start", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ prescriptionId: rx.id, consent: true }) });
     const body = await res.json().catch(() => ({}));
-    setActionMessage(res.ok ? "Call requested. Refresh activity to see its status." : body.error ?? "Call could not be started.");
+    setActionMessage(res.ok ? "Calling now. Refresh in a moment to see how it went." : body.error ?? "The call couldn't be started.");
     if (res.ok) void load(true);
   };
   const resolve = async (requestId: string) => {
     const res = await fetch("/api/activity/assistance/resolve", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ patientId, requestId }) });
-    setActionMessage(res.ok ? "Request resolved." : "Could not resolve the request.");
+    setActionMessage(res.ok ? "Marked as resolved." : "Couldn't mark it as resolved. Try again.");
     if (res.ok) void load(true);
   };
 
@@ -65,7 +65,7 @@ function ActivityView() {
 
   return (
     <div className="space-y-6">
-      <SectionTitle eyebrow="Calls, access, assistance, adherence" title="Patient 360" action={
+      <SectionTitle eyebrow="Calls, help requests and doses" title="Patient activity" action={
         <select aria-label="Choose a patient" className="rounded-xl border border-line bg-white px-3 py-2 text-sm" value={patientId} onChange={(e) => router.replace(e.target.value ? `/activity?patient=${encodeURIComponent(e.target.value)}` : "/activity")}>
           <option value="">Choose a patient…</option>
           {db.patients.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -73,20 +73,20 @@ function ActivityView() {
       } />
       {patientId && <div className="flex items-center gap-3"><Button onClick={() => void callPatient()}><Phone className="h-4 w-4" /> Call patient</Button>{actionMessage && <p role="status" className="text-sm text-muted">{actionMessage}</p>}</div>}
 
-      {state.kind === "idle" && <Empty icon={<Activity className="h-6 w-6" />} title="Choose a patient" body="See their calls, inbound access, assistance requests and dose adherence." />}
+      {state.kind === "idle" && <Empty icon={<Activity className="h-6 w-6" />} title="Choose a patient" body="See every call, PIN check, help request and dose for one patient." />}
       {state.kind === "loading" && <Loading label="Loading activity…" />}
-      {state.kind === "unavailable" && <Empty icon={<AlertTriangle className="h-6 w-6" />} title="Activity is not available" body={`${state.message} Calls, access logs and adherence are stored in the database; in the keyless demo there is nothing to show.`} />}
+      {state.kind === "unavailable" && <Empty icon={<AlertTriangle className="h-6 w-6" />} title="Activity is not available" body={`${state.message} Calls, PIN checks and doses are kept in the clinic workspace, so there's nothing to show in browser-only mode.`} />}
       {state.kind === "error" && <Empty icon={<AlertTriangle className="h-6 w-6" />} title="Could not load activity" body={state.message} action={<Button variant="secondary" onClick={() => load()}>Try again</Button>} />}
 
       {state.kind === "ready" && (() => {
         const d = state.data;
         const a = d.adherence;
         const none = !d.calls.length && !d.access.length && !d.assistance.length && !d.doses.length;
-        if (none) return <Empty icon={<Activity className="h-6 w-6" />} title="Nothing recorded yet" body={d.patientKnown ? "No calls, access events, assistance requests or doses for this patient yet. Doses appear after a prescription is confirmed." : "This patient has no confirmed prescription on the server yet."} />;
+        if (none) return <Empty icon={<Activity className="h-6 w-6" />} title="Nothing recorded yet" body={d.patientKnown ? "No calls, PIN checks, help requests or doses for this patient yet. Doses appear once a prescription is approved." : "This patient doesn't have an approved prescription in the workspace yet."} />;
         return (
           <>
             <Card className="p-5">
-              <h3 className="font-display text-lg font-semibold text-teal-950">Assistance requests</h3>
+              <h3 className="font-display text-lg font-semibold text-teal-950">Help requests</h3>
               {d.assistance.length === 0 ? <p className="mt-2 text-sm text-muted">None.</p> : (
                 <ul className="mt-3 space-y-2">
                   {d.assistance.map((r) => (
@@ -103,7 +103,7 @@ function ActivityView() {
             <Card className="p-5">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h3 className="font-display text-lg font-semibold text-teal-950">Dose adherence</h3>
-                <p className="text-sm text-muted">{a.takenPercent === null ? "No doses due yet" : `${a.taken} of ${a.due} due doses reported taken (${a.takenPercent}%)`}</p>
+                <p className="text-sm text-muted">{a.takenPercent === null ? "No doses due yet" : `${a.taken} of ${a.due} doses reported taken (${a.takenPercent}%)`}</p>
               </div>
               {a.due > 0 && <p className="mt-1 text-xs text-muted">Not taken {a.notTaken} · help {a.helpRequested} · no response {a.noResponse} · pending {a.pending}</p>}
               {d.doses.length === 0 ? <p className="mt-2 text-sm text-muted">No doses scheduled.</p> : (
@@ -123,7 +123,7 @@ function ActivityView() {
 
             <Card className="p-5">
               <h3 className="font-display text-lg font-semibold text-teal-950">Calls · {d.calls.length} total · {d.calls.filter((c) => c.direction === "incoming").length} incoming · {d.calls.filter((c) => c.direction === "outgoing").length} outgoing</h3>
-              {d.calls.length === 0 ? <p className="mt-2 text-sm text-muted">No calls placed.</p> : (
+              {d.calls.length === 0 ? <p className="mt-2 text-sm text-muted">No calls yet.</p> : (
                 <ul className="mt-3 space-y-3">
                   {d.calls.map((c) => (
                     <li key={c.key} className="rounded-xl border border-line p-3">
@@ -133,7 +133,7 @@ function ActivityView() {
                       </div>
                       <p className="text-xs text-muted">Prescription {c.prescriptionId ?? "—"} · Duration {c.durationSeconds === null ? "pending" : `${Math.floor(c.durationSeconds / 60)}m ${c.durationSeconds % 60}s`}</p>
                       {c.concernSummary && <p className="mt-2 text-sm">Concern: {c.concernSummary}</p>}
-                      {(c.helpRequested || c.callbackRequested) && <p className="mt-1 text-xs text-red-700">{c.helpRequested ? "Assistance requested" : ""}{c.helpRequested && c.callbackRequested ? " · " : ""}{c.callbackRequested ? "Callback requested" : ""}</p>}
+                      {(c.helpRequested || c.callbackRequested) && <p className="mt-1 text-xs text-red-700">{c.helpRequested ? "Asked for help" : ""}{c.helpRequested && c.callbackRequested ? " · " : ""}{c.callbackRequested ? "Callback requested" : ""}</p>}
                       <Timeline items={c.timeline} />
                     </li>
                   ))}
@@ -142,8 +142,8 @@ function ActivityView() {
             </Card>
 
             <Card className="p-5">
-              <h3 className="font-display text-lg font-semibold text-teal-950">Inbound access (Parchi Suno and WhatsApp)</h3>
-              {d.access.length === 0 ? <p className="mt-2 text-sm text-muted">No inbound activity.</p> : (
+              <h3 className="font-display text-lg font-semibold text-teal-950">Patient calls and PIN checks</h3>
+              {d.access.length === 0 ? <p className="mt-2 text-sm text-muted">Nothing yet.</p> : (
                 <ul className="mt-3 space-y-3">
                   {d.access.map((s) => (
                     <li key={s.n} className="rounded-xl border border-line p-3">

@@ -1,0 +1,554 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-13T05:45:07+00:00",
+  "title": "Design System: Parchi",
+  "extensions": {
+    "colorMeta": {
+      "enamel": {
+        "role": "neutral",
+        "displayName": "Midnight Enamel",
+        "canonical": "oklch(24.4% 0.061 262)",
+        "tonalRamp": [
+          "oklch(15% 0.026 262)",
+          "oklch(25% 0.043 262)",
+          "oklch(35% 0.060 262)",
+          "oklch(48% 0.061 262)",
+          "oklch(60% 0.061 262)",
+          "oklch(72% 0.048 262)",
+          "oklch(84% 0.027 262)",
+          "oklch(95% 0.009 262)"
+        ]
+      },
+      "enamel-deep": {
+        "role": "neutral",
+        "displayName": "Deep Enamel",
+        "canonical": "oklch(20.6% 0.055 264)",
+        "tonalRamp": [
+          "oklch(15% 0.023 264)",
+          "oklch(25% 0.038 264)",
+          "oklch(35% 0.053 264)",
+          "oklch(48% 0.055 264)",
+          "oklch(60% 0.055 264)",
+          "oklch(72% 0.043 264)",
+          "oklch(84% 0.024 264)",
+          "oklch(95% 0.008 264)"
+        ]
+      },
+      "enamel-raised": {
+        "role": "neutral",
+        "displayName": "Raised Enamel",
+        "canonical": "oklch(29.5% 0.076 262)",
+        "tonalRamp": [
+          "oklch(15% 0.032 262)",
+          "oklch(25% 0.053 262)",
+          "oklch(35% 0.074 262)",
+          "oklch(48% 0.076 262)",
+          "oklch(60% 0.076 262)",
+          "oklch(72% 0.059 262)",
+          "oklch(84% 0.034 262)",
+          "oklch(95% 0.011 262)"
+        ]
+      },
+      "porcelain": {
+        "role": "neutral",
+        "displayName": "Porcelain",
+        "canonical": "oklch(95.9% 0.010 87)",
+        "tonalRamp": [
+          "oklch(15% 0.010 87)",
+          "oklch(25% 0.010 87)",
+          "oklch(35% 0.010 87)",
+          "oklch(48% 0.010 87)",
+          "oklch(60% 0.010 87)",
+          "oklch(72% 0.010 87)",
+          "oklch(84% 0.010 87)",
+          "oklch(95% 0.010 87)"
+        ]
+      },
+      "porcelain-deep": {
+        "role": "neutral",
+        "displayName": "Porcelain Deep",
+        "canonical": "oklch(91.4% 0.020 88)",
+        "tonalRamp": [
+          "oklch(15% 0.020 88)",
+          "oklch(25% 0.020 88)",
+          "oklch(35% 0.020 88)",
+          "oklch(48% 0.020 88)",
+          "oklch(60% 0.020 88)",
+          "oklch(72% 0.020 88)",
+          "oklch(84% 0.020 88)",
+          "oklch(95% 0.020 88)"
+        ]
+      },
+      "slate-ink": {
+        "role": "neutral",
+        "displayName": "Slate Ink",
+        "canonical": "oklch(43.2% 0.045 267)",
+        "tonalRamp": [
+          "oklch(15% 0.019 267)",
+          "oklch(25% 0.032 267)",
+          "oklch(35% 0.045 267)",
+          "oklch(48% 0.045 267)",
+          "oklch(60% 0.045 267)",
+          "oklch(72% 0.036 267)",
+          "oklch(84% 0.020 267)",
+          "oklch(95% 0.006 267)"
+        ]
+      },
+      "mist": {
+        "role": "neutral",
+        "displayName": "Mist",
+        "canonical": "oklch(77.4% 0.039 264)",
+        "tonalRamp": [
+          "oklch(15% 0.016 264)",
+          "oklch(25% 0.027 264)",
+          "oklch(35% 0.038 264)",
+          "oklch(48% 0.039 264)",
+          "oklch(60% 0.039 264)",
+          "oklch(72% 0.030 264)",
+          "oklch(84% 0.017 264)",
+          "oklch(95% 0.005 264)"
+        ]
+      },
+      "parchi": {
+        "role": "primary",
+        "displayName": "Parchi Line Green",
+        "canonical": "oklch(63.5% 0.146 156)",
+        "tonalRamp": [
+          "oklch(15% 0.062 156)",
+          "oklch(25% 0.103 156)",
+          "oklch(35% 0.144 156)",
+          "oklch(48% 0.146 156)",
+          "oklch(60% 0.146 156)",
+          "oklch(72% 0.115 156)",
+          "oklch(84% 0.066 156)",
+          "oklch(95% 0.021 156)"
+        ]
+      },
+      "parchi-deep": {
+        "role": "primary",
+        "displayName": "Deep Parchi Green",
+        "canonical": "oklch(50.4% 0.113 157)",
+        "tonalRamp": [
+          "oklch(15% 0.047 157)",
+          "oklch(25% 0.079 157)",
+          "oklch(35% 0.110 157)",
+          "oklch(48% 0.113 157)",
+          "oklch(60% 0.113 157)",
+          "oklch(72% 0.088 157)",
+          "oklch(84% 0.050 157)",
+          "oklch(95% 0.016 157)"
+        ]
+      },
+      "parchi-bright": {
+        "role": "primary",
+        "displayName": "Bright Parchi Green",
+        "canonical": "oklch(72.1% 0.164 156)",
+        "tonalRamp": [
+          "oklch(15% 0.069 156)",
+          "oklch(25% 0.115 156)",
+          "oklch(35% 0.161 156)",
+          "oklch(48% 0.164 156)",
+          "oklch(60% 0.164 156)",
+          "oklch(72% 0.129 156)",
+          "oklch(84% 0.073 156)",
+          "oklch(95% 0.023 156)"
+        ]
+      },
+      "today": {
+        "role": "secondary",
+        "displayName": "Today Scarlet",
+        "canonical": "oklch(60.4% 0.206 29)",
+        "tonalRamp": [
+          "oklch(15% 0.086 29)",
+          "oklch(25% 0.144 29)",
+          "oklch(35% 0.201 29)",
+          "oklch(48% 0.206 29)",
+          "oklch(60% 0.206 29)",
+          "oklch(72% 0.161 29)",
+          "oklch(84% 0.092 29)",
+          "oklch(95% 0.029 29)"
+        ]
+      },
+      "signal": {
+        "role": "secondary",
+        "displayName": "Signal Red",
+        "canonical": "oklch(51.0% 0.183 29)",
+        "tonalRamp": [
+          "oklch(15% 0.077 29)",
+          "oklch(25% 0.128 29)",
+          "oklch(35% 0.180 29)",
+          "oklch(48% 0.183 29)",
+          "oklch(60% 0.183 29)",
+          "oklch(72% 0.144 29)",
+          "oklch(84% 0.082 29)",
+          "oklch(95% 0.026 29)"
+        ]
+      },
+      "led": {
+        "role": "tertiary",
+        "displayName": "LED Amber",
+        "canonical": "oklch(78.5% 0.164 78)",
+        "tonalRamp": [
+          "oklch(15% 0.069 78)",
+          "oklch(25% 0.115 78)",
+          "oklch(35% 0.161 78)",
+          "oklch(48% 0.164 78)",
+          "oklch(60% 0.164 78)",
+          "oklch(72% 0.128 78)",
+          "oklch(84% 0.073 78)",
+          "oklch(95% 0.023 78)"
+        ]
+      },
+      "led-panel": {
+        "role": "tertiary",
+        "displayName": "LED Panel Black",
+        "canonical": "oklch(12.9% 0.000 90)",
+        "tonalRamp": [
+          "oklch(15% 0.000 90)",
+          "oklch(25% 0.000 90)",
+          "oklch(35% 0.000 90)",
+          "oklch(48% 0.000 90)",
+          "oklch(60% 0.000 90)",
+          "oklch(72% 0.000 90)",
+          "oklch(84% 0.000 90)",
+          "oklch(95% 0.000 90)"
+        ]
+      },
+      "cobalt": {
+        "role": "tertiary",
+        "displayName": "Delivery Cobalt",
+        "canonical": "oklch(53.0% 0.191 263)",
+        "tonalRamp": [
+          "oklch(15% 0.080 263)",
+          "oklch(25% 0.134 263)",
+          "oklch(35% 0.187 263)",
+          "oklch(48% 0.191 263)",
+          "oklch(60% 0.191 263)",
+          "oklch(72% 0.150 263)",
+          "oklch(84% 0.086 263)",
+          "oklch(95% 0.027 263)"
+        ]
+      },
+      "cobalt-light": {
+        "role": "tertiary",
+        "displayName": "Cobalt Light",
+        "canonical": "oklch(76.6% 0.119 266)",
+        "tonalRamp": [
+          "oklch(15% 0.050 266)",
+          "oklch(25% 0.083 266)",
+          "oklch(35% 0.116 266)",
+          "oklch(48% 0.119 266)",
+          "oklch(60% 0.119 266)",
+          "oklch(72% 0.093 266)",
+          "oklch(84% 0.053 266)",
+          "oklch(95% 0.017 266)"
+        ]
+      },
+      "slip-paper": {
+        "role": "neutral",
+        "displayName": "Slip Paper",
+        "canonical": "oklch(99.4% 0.009 94)",
+        "tonalRamp": [
+          "oklch(15% 0.009 94)",
+          "oklch(25% 0.009 94)",
+          "oklch(35% 0.009 94)",
+          "oklch(48% 0.009 94)",
+          "oklch(60% 0.009 94)",
+          "oklch(72% 0.009 94)",
+          "oklch(84% 0.009 94)",
+          "oklch(95% 0.009 94)"
+        ]
+      },
+      "slip-ink": {
+        "role": "neutral",
+        "displayName": "Ballpoint Ink",
+        "canonical": "oklch(36.1% 0.123 270)",
+        "tonalRamp": [
+          "oklch(15% 0.052 270)",
+          "oklch(25% 0.086 270)",
+          "oklch(35% 0.121 270)",
+          "oklch(48% 0.123 270)",
+          "oklch(60% 0.123 270)",
+          "oklch(72% 0.096 270)",
+          "oklch(84% 0.055 270)",
+          "oklch(95% 0.017 270)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Hero headline only; second clause in Parchi green."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Section headings, each led by a line stub."
+      },
+      "title": {
+        "displayName": "Station Title",
+        "purpose": "English line of a station name board."
+      },
+      "station": {
+        "displayName": "Station",
+        "purpose": "Hero station names, buttons, nav, route switch."
+      },
+      "sign-hindi": {
+        "displayName": "Sign Hindi",
+        "purpose": "Devanagari line set above the English on every bilingual sign."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Explanatory copy in Mukta, 46-52ch."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Uppercase line names, panel captions and list group headings. Never a kicker above a heading."
+      },
+      "tag": {
+        "displayName": "Tag",
+        "purpose": "Uppercase status tags on flat plates."
+      },
+      "led": {
+        "displayName": "LED",
+        "purpose": "The amber token board only."
+      }
+    },
+    "shadows": [
+      {
+        "name": "led-glow",
+        "value": "0 0 6px rgb(242 169 0 / 0.55), 0 0 18px rgb(242 169 0 / 0.25)",
+        "purpose": "text-shadow: the LED board's own emitted light. Not elevation; never reuse for depth."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-settle",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Arrivals: LED digit roll, notice flip, station stop-in."
+      },
+      {
+        "name": "ease-draw",
+        "value": "cubic-bezier(0.65, 0, 0.35, 1)",
+        "purpose": "A line segment drawing itself (scaleX on desktop, scaleY on mobile)."
+      },
+      {
+        "name": "draw-segment",
+        "value": "500ms, staggered 260ms per stop",
+        "purpose": "Parchi line drawing station by station."
+      },
+      {
+        "name": "stop-in",
+        "value": "450ms, 180ms after its segment",
+        "purpose": "Station marker scales in from 0.7."
+      },
+      {
+        "name": "notice-flip",
+        "value": "550ms, staggered 420ms + 250ms",
+        "purpose": "Departure-board flip from amber into signal red; Today notices render only while that route is active."
+      },
+      {
+        "name": "led-roll",
+        "value": "320ms; tick every 3200ms",
+        "purpose": "Each changed LED digit rolls in."
+      },
+      {
+        "name": "hero-autoplay",
+        "value": "hold Today 11000ms, then play Parchi",
+        "purpose": "Cancelled by any scroll or click; reduced motion opens on the Parchi route."
+      },
+      {
+        "name": "reveal",
+        "value": "scroll-driven, entry 0-35%",
+        "purpose": "Sections rise 14px into place where animation-timeline is supported."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "all animation none",
+        "purpose": "Everything settles to its final state; hero shows the Parchi route; LED is static."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The single primary action, Experience Parchi, as a green pill on enamel.",
+      "html": "<button class=\"ds-btn-primary\">Experience Parchi <svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14\"/><path d=\"m12 5 7 7-7 7\"/></svg></button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; gap: 8px; font-family: var(--font-sign, 'Anek Devanagari', 'Nirmala UI', sans-serif); font-size: 17px; font-weight: 700; font-stretch: 92%; background: var(--color-parchi, #1fa463); color: var(--color-enamel-deep, #0a1630); border: 0; border-radius: 9999px; padding: 14px 24px; cursor: pointer; transition: background-color 150ms; } .ds-btn-primary svg { transition: transform 150ms; } .ds-btn-primary:hover { background: #2bc277; } .ds-btn-primary:hover svg { transform: translateX(2px); } .ds-btn-primary:focus-visible { outline: 3px solid var(--color-led, #f2a900); outline-offset: 3px; }"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Secondary route on enamel: hairline pill, porcelain text.",
+      "html": "<div class=\"ds-ghost-wrap\"><button class=\"ds-btn-ghost\">See how it works</button></div>",
+      "css": ".ds-ghost-wrap { background: #0f1f3d; padding: 16px; } .ds-btn-ghost { font-family: var(--font-sign, 'Anek Devanagari', 'Nirmala UI', sans-serif); font-size: 18px; font-weight: 600; font-stretch: 92%; background: transparent; color: #f4f1ea; border: 1px solid rgb(255 255 255 / 0.25); border-radius: 9999px; padding: 16px 28px; cursor: pointer; transition: background-color 150ms; } .ds-btn-ghost:hover { background: rgb(255 255 255 / 0.1); } .ds-btn-ghost:focus-visible { outline: 3px solid #f2a900; outline-offset: 3px; }"
+    },
+    {
+      "name": "Route Switch",
+      "kind": "custom",
+      "refersTo": "route-switch-on",
+      "description": "Today | With Parchi toggle; each option carries a swatch of its line in its true form.",
+      "html": "<div class=\"ds-route\" role=\"group\" aria-label=\"Show a route\"><button class=\"ds-route-opt\" aria-pressed=\"false\"><span class=\"ds-sw ds-sw-today\"></span>Today</button><button class=\"ds-route-opt\" aria-pressed=\"true\"><span class=\"ds-sw ds-sw-parchi\"></span>With Parchi</button></div>",
+      "css": ".ds-route { display: inline-flex; background: #0f1f3d; border: 1px solid rgb(255 255 255 / 0.15); border-radius: 9999px; padding: 4px; } .ds-route-opt { display: flex; align-items: center; gap: 8px; font-family: var(--font-sign, 'Anek Devanagari', 'Nirmala UI', sans-serif); font-size: 15px; font-weight: 600; font-stretch: 92%; background: transparent; color: #a9b6cf; border: 0; border-radius: 9999px; padding: 10px 16px; cursor: pointer; transition: color 150ms; } .ds-route-opt:hover { color: #f4f1ea; } .ds-route-opt[aria-pressed=\"true\"] { background: #f4f1ea; color: #0f1f3d; } .ds-route-opt:focus-visible { outline: 3px solid #f2a900; outline-offset: 3px; } .ds-sw { display: inline-block; width: 20px; height: 6px; border-radius: 9999px; } .ds-sw-today { color: #e23b2e; background: repeating-linear-gradient(90deg, currentColor 0 16px, transparent 16px 26px); } .ds-sw-parchi { background: #1fa463; }"
+    },
+    {
+      "name": "Line Heading",
+      "kind": "custom",
+      "refersTo": "",
+      "description": "Section heading led by a stub of its line, in that line's ink and form. Replaces any kicker.",
+      "html": "<h2 class=\"ds-lh\"><span class=\"ds-lh-stub\"></span><span>One conversation. <span class=\"ds-lh-accent\">From consultation to understanding.</span></span></h2>",
+      "css": ".ds-lh { display: flex; align-items: flex-start; gap: 16px; margin: 0; background: #0f1f3d; color: #f4f1ea; padding: 24px; font-family: var(--font-sign, 'Anek Devanagari', 'Nirmala UI', sans-serif); font-size: 40px; font-weight: 700; line-height: 1.02; letter-spacing: -0.015em; font-stretch: 88%; } .ds-lh-stub { flex-shrink: 0; margin-top: 0.42em; width: 56px; height: 10px; border-radius: 9999px; background: #1fa463; } .ds-lh-accent { color: #1fa463; }"
+    },
+    {
+      "name": "Line with Interchange",
+      "kind": "custom",
+      "refersTo": "interchange",
+      "description": "Line-form state grammar: dashed (unverified) up to the ringed approval interchange, solid after it.",
+      "html": "<div class=\"ds-line\"><span class=\"ds-stop\"></span><span class=\"ds-seg ds-dash\"></span><span class=\"ds-stop\"></span><span class=\"ds-seg ds-dash\"></span><span class=\"ds-ix\"><span></span></span><span class=\"ds-seg ds-solid\"></span><span class=\"ds-stop ds-term\"></span></div>",
+      "css": ".ds-line { display: flex; align-items: center; background: #0f1f3d; padding: 24px; color: #1fa463; } .ds-seg { flex: 1; height: 8px; min-width: 60px; } .ds-dash { background: repeating-linear-gradient(90deg, currentColor 0 16px, transparent 16px 26px); } .ds-solid { background: currentColor; } .ds-stop { width: 26px; height: 26px; box-sizing: border-box; border-radius: 9999px; border: 6px solid #1fa463; background: #f4f1ea; flex-shrink: 0; } .ds-term { background: #1fa463; } .ds-ix { display: grid; place-items: center; width: 36px; height: 36px; box-sizing: border-box; border-radius: 9999px; border: 6px solid #1fa463; background: #f4f1ea; flex-shrink: 0; } .ds-ix span { width: 12px; height: 12px; border-radius: 9999px; background: #0f1f3d; }"
+    },
+    {
+      "name": "LED Token Board",
+      "kind": "custom",
+      "refersTo": "led-board",
+      "description": "Amber dot-matrix OPD token board; the only home of the LED face and the only glow.",
+      "html": "<div class=\"ds-led\" role=\"img\" aria-label=\"Now calling token 118, 142 waiting\"><span>OPD 3</span><span><small>NOW</small> <b>118</b></span><span><b>142</b> <small>WAITING</small></span></div>",
+      "css": ".ds-led { display: flex; align-items: center; justify-content: space-between; gap: 16px; background-color: #070707; background-image: radial-gradient(rgb(242 169 0 / 0.09) 1px, transparent 1.6px); background-size: 6px 6px; border: 1px solid rgb(255 255 255 / 0.1); border-radius: 10px; padding: 10px 24px; color: #f2a900; font-family: var(--font-led, 'Doto', ui-monospace, monospace); font-weight: 900; font-size: 18px; letter-spacing: 0.14em; font-variant-numeric: tabular-nums; text-shadow: 0 0 6px rgb(242 169 0 / 0.55), 0 0 18px rgb(242 169 0 / 0.25); } .ds-led small { font-size: inherit; opacity: 0.7; } .ds-led b { font-size: 30px; line-height: 1; font-weight: 900; }"
+    },
+    {
+      "name": "Service Notice",
+      "kind": "custom",
+      "refersTo": "service-notice",
+      "description": "Signal-red disruption notice on the Today line; flips in like a departure board.",
+      "html": "<p class=\"ds-notice\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3\"/><path d=\"M12 9v4\"/><path d=\"M12 17h.01\"/></svg><span>650 is read as 500. A look-alike strip is handed over.</span></p>",
+      "css": ".ds-notice { display: flex; align-items: flex-start; gap: 8px; max-width: 220px; margin: 0; background: #b8261b; color: #f4f1ea; border-radius: 6px; padding: 8px 10px; font-family: var(--font-text, 'Mukta', sans-serif); font-size: 15px; font-weight: 600; line-height: 1.375; } .ds-notice svg { flex-shrink: 0; margin-top: 3px; }"
+    },
+    {
+      "name": "Status Tags",
+      "kind": "chip",
+      "refersTo": "tag-signal",
+      "description": "Condensed uppercase signage tags on flat plates.",
+      "html": "<div class=\"ds-tags\"><span class=\"ds-tag ds-tag-plain\">Scheduled</span><span class=\"ds-tag ds-tag-signal\">Misread</span><span class=\"ds-tag ds-tag-parchi\">Feeling better</span><span class=\"ds-tag ds-tag-led\">650, verify unit</span></div>",
+      "css": ".ds-tags { display: flex; flex-wrap: wrap; gap: 8px; background: #f4f1ea; padding: 16px; } .ds-tag { display: inline-flex; align-items: center; border-radius: 4px; padding: 4px 8px; font-family: var(--font-sign, 'Anek Devanagari', 'Nirmala UI', sans-serif); font-size: 12px; font-weight: 600; line-height: 1; letter-spacing: 0.05em; text-transform: uppercase; font-stretch: 90%; } .ds-tag-plain { background: #e8e2d4; color: #0f1f3d; } .ds-tag-signal { background: #b8261b; color: #f4f1ea; } .ds-tag-parchi { background: #1fa463; color: #0a1630; } .ds-tag-led { background: #f2a900; color: #0a1630; }"
+    },
+    {
+      "name": "Overlapping Plates",
+      "kind": "card",
+      "refersTo": "plate",
+      "description": "Depth by overlap: a porcelain plate on enamel, a second plate riding over it with a 4px enamel cut border.",
+      "html": "<div class=\"ds-plates\"><div class=\"ds-plate\">&ldquo;Teen baar nahi, ek baar.&rdquo;</div><div class=\"ds-plate ds-plate-over\"><b>Paracetamol &middot; Frequency</b><div><s>Three times daily</s> &rarr; <strong>Once daily</strong></div></div></div>",
+      "css": ".ds-plates { background: #0f1f3d; padding: 24px; } .ds-plate { background: #f4f1ea; color: #0f1f3d; border-radius: 14px; padding: 20px; max-width: 360px; font-family: var(--font-sign, 'Anek Devanagari', 'Nirmala UI', sans-serif); font-size: 22px; font-weight: 600; } .ds-plate-over { position: relative; margin-top: -8px; margin-left: 24px; border: 4px solid #0f1f3d; font-family: var(--font-text, 'Mukta', sans-serif); font-size: 14px; } .ds-plate-over div { margin-top: 10px; display: flex; gap: 10px; align-items: center; } .ds-plate-over s { background: rgb(226 59 46 / 0.1); color: #b8261b; text-decoration-thickness: 2px; padding: 8px 10px; border-radius: 8px; } .ds-plate-over strong { background: rgb(31 164 99 / 0.15); padding: 8px 10px; border-radius: 8px; }"
+    },
+    {
+      "name": "Delivery Branches",
+      "kind": "custom",
+      "refersTo": "",
+      "description": "Approved prescription splitting into channels at 8px trunk weight; proposed channel dashed.",
+      "html": "<div class=\"ds-br\"><svg width=\"180\" height=\"122\" viewBox=\"0 0 180 122\" role=\"img\" aria-label=\"Delivery branches\"><g fill=\"none\" stroke-width=\"8\" stroke-linejoin=\"round\" stroke-linecap=\"round\"><path d=\"M12 8 V78 L30 96 H58\" stroke=\"#2a62d8\" stroke-dasharray=\"10 8\"/><path d=\"M12 8 L42 38 H58\" stroke=\"#f4f1ea\"/><path d=\"M4 8 H58\" stroke=\"#1fa463\"/></g><g font-size=\"15\" font-weight=\"600\" fill=\"#f4f1ea\"><text x=\"70\" y=\"13\">Audio, WhatsApp</text><text x=\"70\" y=\"43\">Printed A5</text><text x=\"70\" y=\"101\" fill=\"#a9b6cf\">Basic phone</text><text x=\"70\" y=\"119\" fill=\"#a9b6cf\" font-weight=\"500\">(proposed)</text></g></svg></div>",
+      "css": ".ds-br { background: #0f1f3d; padding: 24px; font-family: var(--font-text, 'Mukta', sans-serif); } .ds-br svg { overflow: visible; }"
+    },
+    {
+      "name": "Handwritten Slip",
+      "kind": "custom",
+      "refersTo": "slip-chip",
+      "description": "Torn scrap of hurried ballpoint handwriting: the Today-world artefact Parchi replaces.",
+      "html": "<div class=\"ds-slip-wrap\"><svg class=\"ds-slip\" width=\"168\" height=\"54\" viewBox=\"0 0 168 54\" role=\"img\" aria-label=\"A scrap of illegible handwriting\"><rect x=\"1\" y=\"1\" width=\"166\" height=\"52\" rx=\"4\" fill=\"#fffdf6\"/><g fill=\"none\" stroke=\"#26357d\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M10 22 q4 -12 8 0 q3 6 6 -4 t7 2 q4 -10 8 0 t6 -2 l4 4 q6 -12 12 -2 t9 -4\"/><path d=\"M94 20 q5 -9 10 1 t7 -4 t9 3\"/><path d=\"M130 22 h8 m5 0 h8\"/><path d=\"M12 42 q5 -10 9 0 t8 -3 q5 8 9 -4 t10 3 q3 -8 7 2\"/><path d=\"M82 40 q6 -8 12 1 t10 -3 q8 -10 16 4 t12 -6\"/></g></svg></div>",
+      "css": ".ds-slip-wrap { background: #0f1f3d; padding: 24px; } .ds-slip { transform: rotate(-2deg); }"
+    },
+    {
+      "name": "Navigation",
+      "kind": "nav",
+      "refersTo": "",
+      "description": "Sticky deep-enamel bar; each link leads with a station ring that fills green on hover.",
+      "html": "<nav class=\"ds-nav\"><b>Parchi</b><a href=\"#\"><span></span>The problem</a><a href=\"#\"><span></span>How it works</a><a href=\"#\"><span></span>For patients</a></nav>",
+      "css": ".ds-nav { display: flex; align-items: center; gap: 4px; background: rgb(10 22 48 / 0.95); border-bottom: 1px solid rgb(255 255 255 / 0.1); padding: 12px 20px; font-family: var(--font-sign, 'Anek Devanagari', 'Nirmala UI', sans-serif); font-stretch: 92%; } .ds-nav b { color: #f4f1ea; font-size: 22px; margin-right: 24px; } .ds-nav a { display: flex; align-items: center; gap: 8px; color: #a9b6cf; text-decoration: none; font-size: 15px; font-weight: 500; padding: 8px 12px; border-radius: 9999px; transition: color 150ms; } .ds-nav a span { width: 8px; height: 8px; box-sizing: border-box; border-radius: 9999px; border: 2px solid #a9b6cf; transition: background-color 150ms, border-color 150ms; } .ds-nav a:hover { color: #f4f1ea; } .ds-nav a:hover span { border-color: #1fa463; background: #1fa463; } .ds-nav a:focus-visible { outline: 3px solid #f2a900; outline-offset: 3px; }"
+    },
+    {
+      "name": "Field",
+      "kind": "input",
+      "refersTo": "field",
+      "description": "White field on a porcelain plate with a small slate label.",
+      "html": "<label class=\"ds-field\"><span>Name</span><input value=\"Sunita\"></label>",
+      "css": ".ds-field { display: block; background: #f4f1ea; padding: 16px; font-family: var(--font-text, 'Mukta', sans-serif); } .ds-field span { display: block; margin-bottom: 6px; font-size: 13px; color: #45506a; } .ds-field input { width: 100%; box-sizing: border-box; background: #fff; color: #0f1f3d; font: inherit; font-weight: 500; border: 1px solid #e8e2d4; border-radius: 8px; padding: 10px 12px; } .ds-field input:focus-visible { outline: 3px solid #f2a900; outline-offset: 3px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Midnight Line Map",
+    "overview": "Parchi is drawn as a transit diagram. Care is a rail line that runs from the doctor's voice to the patient's ear. The ground is midnight-blue enamel. Porcelain plates sit on it like station boards, and thick coloured lines run across it, bending only at right angles and 45° diagonals. The world borrows two things from the government OPD hall: the amber dot-matrix token board, and bilingual station signage with Devanagari set above English. The result is civic, legible and calm. It reads as public wayfinding, not as an AI startup.\n\nThe system's main idea is that **state is carried by the form of the line**. A dashed line means unverified or disrupted. A solid line means approved by the doctor. The ringed interchange circle is the doctor's approval gate, which every prescription has to pass. Struck-through text means superseded. Colour supports this grammar but never carries it alone, so the meaning survives greyscale and colour-blind viewing. That makes the product's main safety promise visible: nothing reaches the patient until it has crossed the interchange.\n\nDensity is generous and slow. Sections alternate between enamel and porcelain grounds, giving the page the rhythm of a line passing through stations. Each section heading carries a short stub of its own line instead of a label above it. Motion is part of the map: lines draw themselves stop by stop, service notices flip in like departure-board updates, and the LED digits roll. Under reduced motion, everything settles into its final state.\n\n**Scope.** This world currently ships only on the landing route (`/`). The doctor app screens (`app/(app)/*` and the non-landing components) still use the earlier ivory, teal and emerald styling with a serif display fallback. Those screens are **pending migration** to this system. The older tokens are not part of it, and new work should not extend them.",
+    "keyCharacteristics": [
+      "Midnight enamel ground with porcelain plates; no soft shadows.",
+      "Line inks: Parchi green, Today scarlet, LED amber and cobalt for the delivery branches.",
+      "Line form carries state: dashed means unverified or disrupted, solid means approved, the ringed circle is the doctor's approval, and struck-through means superseded.",
+      "Lines are 8px thick and bend only at 45° or 90°.",
+      "Bilingual station signs, with Devanagari above English, in one width-axis sign face.",
+      "An amber dot-matrix LED board for queue and token information."
+    ],
+    "rules": [
+      {
+        "name": "The One Ink Per Meaning Rule",
+        "body": "Green means the Parchi line and approval. Scarlet means today's disruption. Amber means pending or attention. Cobalt means delivery. Never use a line ink for decoration.",
+        "section": "colors"
+      },
+      {
+        "name": "The Form Before Colour Rule",
+        "body": "Every state an ink signals is also signalled by line form (dashed, solid, ringed or struck through) or by an icon. Colour alone never carries state.",
+        "section": "colors"
+      },
+      {
+        "name": "The Devanagari Above Rule",
+        "body": "A bilingual sign puts the Devanagari line above the English line, smaller and in the secondary tone. This is the world's signage convention. It is not a kicker.",
+        "section": "typography"
+      },
+      {
+        "name": "The LED Is Only The Board Rule",
+        "body": "Doto appears only on the amber token board. Never use it for headings, numbers in body copy or buttons.",
+        "section": "typography"
+      },
+      {
+        "name": "The Right-Angle Map Rule",
+        "body": "Lines bend only at 45° or 90°. Branches leave a line on a 45° diagonal and settle back to horizontal or vertical. Never use free curves, arcs or arbitrary angles.",
+        "section": "layout"
+      },
+      {
+        "name": "The Overlapping Plates Rule",
+        "body": "Show depth by laying plates over each other, never with a soft drop shadow.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** show unverified or disrupted state with a dashed line (16px dashes, 10px gaps) and approved state with a solid line. Mark the doctor's approval with the ringed interchange circle.",
+      "**Do** keep the Parchi line dashed up to the interchange and solid after it. Every patient-facing output branches off after the gate.",
+      "**Do** strike through superseded values and show the replacement beside them. Never overwrite a value silently.",
+      "**Do** bend lines only at 45° or 90°, and let branches leave the line on a 45° diagonal.",
+      "**Do** set bilingual signs with Devanagari above English, in the sign face with the width axis at 88–92%.",
+      "**Do** lead each section heading with a stub of its line, in that line's ink and form.",
+      "**Do** draw delivery branches at the trunk weight of the line they leave, each on its own path, and dash any channel that is only proposed.",
+      "**Do** keep every animation (line draw, notice flip, LED roll, reveal, waveform) fully settled under `prefers-reduced-motion`.",
+      "**Do** use the LED amber focus ring (3px, 3px offset) for every focusable element in the world."
+    ],
+    "donts": [
+      "**Don't** use soft drop shadows. Show depth by overlapping plates. The LED board's own glow is the only exception.",
+      "**Don't** put kicker or eyebrow labels above headings, quotes or notices. A heading carries its line stub, a notice speaks for itself, and a speaker is shown with an icon.",
+      "**Don't** signal state by colour alone. Every green, scarlet or amber state also has a line form, an icon or a label.",
+      "**Don't** draw curved or free-angle connectors.",
+      "**Don't** use Doto anywhere except the token board.",
+      "**Don't** extend the earlier ivory, teal and emerald app tokens, or the serif `--font-display` fallback, into new surfaces. Those screens are pending migration to this system."
+    ]
+  }
+}

@@ -65,3 +65,30 @@ export function sendPrescriptionTemplate(o: { to: string; lang: "hi" | "mr"; pat
 
 /** Free-form audio: only deliverable inside the 24-hour window opened by the patient's button tap or message. */
 export const sendAudio = (to: string, mediaId: string) => sendMessage({ to, type: "audio", audio: { id: mediaId } });
+
+/* Session messages below are free-form: Meta delivers them only inside the 24-hour window opened by the patient's
+ * last message, and otherwise rejects them with code 131047 (mapped to a WhatsAppError above). */
+
+/** Plain text. WhatsApp caps a text body at 4096 characters. */
+export function sendText(to: string, body: string) {
+  if (!body.trim() || body.length > 4096) throw new WhatsAppError("The message text is empty or too long.", 400, "bad_text");
+  return sendMessage({ to, type: "text", text: { preview_url: false, body } });
+}
+
+/** Audio fetched by Meta from a public HTTPS URL (here: the signed, expiring approved-audio link). */
+export function sendAudioLink(to: string, link: string) {
+  if (!/^https:\/\//.test(link)) throw new WhatsAppError("The audio link must be public HTTPS.", 400, "bad_link");
+  return sendMessage({ to, type: "audio", audio: { link } });
+}
+
+export interface ReplyButton { id: string; title: string }
+/** Up to three reply buttons. Meta limits: body 1024 chars, button title 20 chars, button id 256 chars. */
+export function sendReplyButtons(to: string, body: string, buttons: ReplyButton[]) {
+  if (!body.trim() || body.length > 1024) throw new WhatsAppError("The message text is empty or too long.", 400, "bad_text");
+  if (!buttons.length || buttons.length > 3 || buttons.some((b) => !b.title || [...b.title].length > 20 || !b.id || b.id.length > 256))
+    throw new WhatsAppError("Invalid reply buttons.", 400, "bad_buttons");
+  return sendMessage({
+    to, type: "interactive",
+    interactive: { type: "button", body: { text: body }, action: { buttons: buttons.map((b) => ({ type: "reply", reply: { id: b.id, title: b.title } })) } },
+  });
+}

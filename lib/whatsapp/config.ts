@@ -4,7 +4,8 @@ import "server-only";
 export function getWhatsAppConfig() {
   const token = process.env.WHATSAPP_ACCESS_TOKEN?.trim() ?? "";
   const phoneId = process.env.WHATSAPP_PHONE_NUMBER_ID?.trim() ?? "";
-  const appSecret = process.env.WHATSAPP_APP_SECRET?.trim() ?? "";
+  // Either name works; the webhook historically read META_APP_SECRET.
+  const appSecret = process.env.WHATSAPP_APP_SECRET?.trim() || process.env.META_APP_SECRET?.trim() || "";
   const verifyToken = process.env.WHATSAPP_VERIFY_TOKEN?.trim() ?? "";
   // Digits only, country code included (e.g. 919876543210). Sends are refused to anything not listed here.
   const allowed = (process.env.WHATSAPP_ALLOWED_NUMBERS ?? "").split(",").map((n) => n.replace(/\D/g, "")).filter(Boolean);
@@ -28,6 +29,9 @@ export function getWhatsAppConfig() {
     token, phoneId, appSecret, verifyToken, allowed,
     graphVersion: process.env.WHATSAPP_GRAPH_VERSION?.trim() || "v23.0",
     templateName: process.env.WHATSAPP_TEMPLATE_NAME?.trim() || "parchi_prescription",
+    // "text" (default): plain session messages, deliverable only inside the 24-hour window the patient opens by messaging.
+    // "template": the approved utility template for the prescription notice.
+    sendMode: process.env.WHATSAPP_SEND_MODE?.trim().toLowerCase() === "template" ? ("template" as const) : ("text" as const),
   };
 }
 

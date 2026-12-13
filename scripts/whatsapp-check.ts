@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { buildMessageText, classifyReply, eventTypeForStatus, normalizePhone, phoneTail, summarizeDelivery } from "../lib/whatsapp/format";
+import { buildReminderMessage, formatReminderTime } from "../lib/whatsapp/reminderMessage";
+import { readReminderRef } from "../lib/whatsapp/security";
 
 assert.equal(normalizePhone("+91 98765-43210"), "919876543210");
 assert.equal(normalizePhone("9876543210"), "919876543210");
@@ -28,4 +30,19 @@ assert.deepEqual(summarizeDelivery(ev(["a", "wa_read"], ["a", "wa_delivered"], [
 assert.deepEqual(summarizeDelivery(ev(["a", "wa_failed"], ["a", "wa_delivered"], ["a", "wa_sent"])), { status: "failed", voiceSent: false });
 // Only the latest send counts; an older message's read does not leak in. Voice flag is independent.
 assert.deepEqual(summarizeDelivery(ev(["v", "wa_voice_sent"], ["b", "wa_sent"], ["a", "wa_read"], ["a", "wa_sent"])), { status: "sent", voiceSent: true });
+
+// Dose reminder (Meta session message with reply buttons): signed per-intent refs, Meta limits, no clinical text.
+{
+  const secret = "s".repeat(40);
+  for (const language of ["hi", "mr"] as const) {
+    const m = buildReminderMessage({ doseEventId: "dose_123", scheduledAt: "2026-12-13T03:30:00.000Z", language, refSecret: secret });
+    assert.equal(m.buttons.length, 3);
+    assert.ok(m.body.length <= 1024 && m.body.includes(formatReminderTime("2026-12-13T03:30:00.000Z")));
+    assert.ok(!/\b(mg|tablet|paracetamol)\b|गोली|गोळी/i.test(m.body), "reminder names no medicine or dose");
+    assert.deepEqual(m.buttons.map((b) => readReminderRef(b.id, secret)), ["TAKEN", "NOT_YET", "NEED_HELP"].map((intent) => ({ doseEventId: "dose_123", intent })));
+    for (const b of m.buttons) assert.ok([...b.title].length <= 20 && b.id.length <= 256);
+    assert.equal(readReminderRef(m.buttons[0].id, "x".repeat(40)), null, "a ref signed with another secret is rejected");
+  }
+  assert.equal(formatReminderTime("2026-12-13T03:30:00.000Z").replace(/\s/g, " ").toLowerCase(), "9:00 am");
+}
 console.log("whatsapp-check: ok");

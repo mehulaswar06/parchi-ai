@@ -9,7 +9,7 @@ import { ParchiRepositories } from "../data/repository";
  */
 export function getWebhookConfig() {
   const verifyToken = process.env.WHATSAPP_VERIFY_TOKEN?.trim() || null;
-  const appSecret = process.env.META_APP_SECRET?.trim() || null;
+  const appSecret = process.env.WHATSAPP_APP_SECRET?.trim() || process.env.META_APP_SECRET?.trim() || null;
   const refSecret = process.env.PARCHI_REMINDER_REF_SECRET?.trim() || null;
   const environment = process.env.PARCHI_DATA_ENV?.trim() || "demo-synthetic";
   const postgres = process.env.PARCHI_DATA_MODE?.trim() === "postgres" && isDbConfigured() && /^(demo|test)-[a-z0-9-]{1,40}$/.test(environment);

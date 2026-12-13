@@ -9,7 +9,7 @@ import { guard } from "@/lib/rateLimit";
 import { DEMO_DOCTOR } from "@/lib/types";
 import { getWhatsAppConfig } from "@/lib/whatsapp/config";
 import { buildMessageText, normalizePhone } from "@/lib/whatsapp/format";
-import { WhatsAppError, sendPrescriptionTemplate } from "@/lib/whatsapp/graph";
+import { WhatsAppError, sendAudioLink, sendPrescriptionTemplate, sendText } from "@/lib/whatsapp/graph";
 import { sendTwilioMessage } from "@/lib/whatsapp/twilio";
 
 export const runtime = "nodejs";
@@ -76,6 +76,20 @@ export async function POST(req: Request) {
     }
 
     const av = await latestAudioVersion(rev.id, lang);
+    if (cfg.sendMode === "text") {
+      // Plain session message: Meta delivers it only if the patient messaged this number in the last 24 hours (else 131047).
+      const sid = await sendText(to, buildMessageText(lines, lang));
+      await recordWaEvent({ sid, type: "wa_sent", revisionId: rev.id, language: lang });
+      let voiceSent = false;
+      const secret = audioTokenSecret();
+      const base = cfg.twilio.publicBaseUrl;
+      if (secret && av !== null && /^https:\/\//.test(base)) {
+        const vsid = await sendAudioLink(to, `${base}/api/audio/${signAudioToken({ rev: rev.id, lang, av }, secret)}`);
+        await recordWaEvent({ sid: vsid, type: "wa_voice_sent", revisionId: rev.id, language: lang });
+        voiceSent = true;
+      }
+      return NextResponse.json({ ok: true, status: "sent", revisionVersion: rev.version, voiceNoteQueued: false, voiceNoteSent: voiceSent }, { headers: noStore });
+    }
     const sid = await sendPrescriptionTemplate({
       to, lang, patient: firstName, doctor: DEMO_DOCTOR.name, date: new Date().toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" }),
       buttonPayload: `listen:${rev.id}`,

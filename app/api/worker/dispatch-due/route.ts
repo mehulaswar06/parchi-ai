@@ -1,6 +1,8 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { getDataConfig, getRepositories, json } from "@/lib/data/server";
+import { sendWhatsAppReminders } from "@/lib/whatsapp/reminders";
+import { getWebhookConfig } from "@/lib/whatsapp/webhookConfig";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -26,8 +28,11 @@ export async function POST(req: Request) {
   const b = Body.safeParse(input);
   if (!b.success) return json({ error: "Invalid request body.", code: "bad_request" }, 400);
   try {
-    const r = await getRepositories().dispatch.processDue({ channel: b.data.channel });
-    return json({ now: r.now, checked: r.checked, prepared: r.prepared.length, payloads: r.prepared, skipped: r.skipped, completedSchedules: r.completedSchedules });
+    const repos = getRepositories();
+    const r = await repos.dispatch.processDue({ channel: b.data.channel });
+    // WhatsApp reminders are sent right after they are prepared; other channels stay prepared-only.
+    const whatsapp = b.data.channel === "whatsapp" ? await sendWhatsAppReminders(repos, r.prepared, getWebhookConfig().refSecret) : undefined;
+    return json({ now: r.now, checked: r.checked, prepared: r.prepared.length, payloads: r.prepared, skipped: r.skipped, completedSchedules: r.completedSchedules, ...(whatsapp ? { whatsapp } : {}) });
   } catch (e) {
     console.error(`[parchi:worker] dispatch-due failed: ${(e as Error).message?.slice(0, 160)}`);
     return json({ error: "Storage unavailable.", code: "storage_unavailable" }, 503);

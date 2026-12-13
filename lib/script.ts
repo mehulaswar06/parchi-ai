@@ -18,7 +18,7 @@ function localSlots(label: string | null, lang: Language): string | null {
  */
 const T = {
   hi: {
-    intro: (n: string) => `नमस्ते ${n} जी। यह एक नमूना डेमो संदेश है। डॉक्टर ने आपके लिए ये दवाइयाँ लिखी हैं।`,
+    intro: (n: string, count: string, one: boolean) => `नमस्ते ${n} जी। आपके डॉक्टर ने आपके लिए ${one ? "एक दवा लिखी है" : `${count} दवाइयाँ लिखी हैं`}। कृपया ध्यान से सुनिए।`,
     days: (d: number, spoken = false) => `${spoken ? numberToWords(d, "hi") : d} दिन तक`,
     tablet: "गोली", tablets: "गोलियाँ", capsule: "कैप्सूल",
     advice: "डॉक्टर की सलाह, जैसी लिखी गई है:",
@@ -26,7 +26,7 @@ const T = {
     close: "कोई भी सवाल हो तो अपने डॉक्टर से पूछें।",
   },
   mr: {
-    intro: (n: string) => `नमस्कार ${n}. हा एक नमुना डेमो संदेश आहे. डॉक्टरांनी तुमच्यासाठी ही औषधे लिहिली आहेत.`,
+    intro: (n: string, count: string, one: boolean) => `नमस्कार ${n}. तुमच्या डॉक्टरांनी तुमच्यासाठी ${one ? "एक औषध लिहिले आहे" : `${count} औषधे लिहिली आहेत`}. कृपया लक्षपूर्वक ऐका.`,
     days: (d: number, spoken = false) => `${spoken ? numberToWords(d, "mr") : d} दिवस`,
     tablet: "गोळी", tablets: "गोळ्या", capsule: "कॅप्सूल",
     advice: "डॉक्टरांचा सल्ला, जसा लिहिला आहे तसा:",
@@ -53,7 +53,10 @@ export interface ScriptLine { kind: "intro" | "medicine" | "advice" | "followup"
 export function buildPatientScript(d: DraftState, patient: Pick<Patient, "name">, lang: Language, opts: { spoken?: boolean } = {}): ScriptLine[] {
   const t = T[lang];
   const spoken = !!opts.spoken;
-  const lines: ScriptLine[] = [{ kind: "intro", text: t.intro(patient.name.replace(/\s*\(synthetic\)\s*/i, " ").trim().split(" ")[0]) }];
+  // The patient's full name (the "(synthetic)" demo marker removed) and the number of confirmed medicines.
+  const fullName = patient.name.replace(/\s*\(synthetic\)\s*/i, " ").replace(/\s+/g, " ").trim();
+  const count = d.medicines.length;
+  const lines: ScriptLine[] = [{ kind: "intro", text: t.intro(fullName, spoken ? numberToWords(count, lang) : String(count), count === 1) }];
   d.medicines.forEach((m, i) => {
     const freq = frequencyByLabel(m.frequency);
     const timing = timingByLabel(m.timing);
@@ -74,8 +77,8 @@ export function buildPatientScript(d: DraftState, patient: Pick<Patient, "name">
   return lines;
 }
 
-/** Single text block for TTS. */
-export const scriptToSpeech = (lines: ScriptLine[]) => lines.map((l) => l.text).join("\n");
+/** Single text block for TTS. A blank line between parts gives a clear pause after the greeting and each medicine. */
+export const scriptToSpeech = (lines: ScriptLine[]) => lines.map((l) => l.text).join("\n\n");
 
 export const FOLLOW_UP_PROMPT_HI = (name: string) =>
-  `नमस्ते ${name} जी, यह Parchi की नमूना फ़ॉलो-अप जाँच है। आप अब कैसा महसूस कर रहे हैं? बेहतर महसूस हो रहा है तो 1 दबाएँ। डॉक्टर से मिलना ज़रूरी लगे तो 2 दबाएँ।`;
+  `नमस्ते ${name} जी, यह Parchi की फ़ॉलो-अप जाँच है। आप अब कैसा महसूस कर रहे हैं? बेहतर महसूस हो रहा है तो 1 दबाएँ। डॉक्टर से मिलना ज़रूरी लगे तो 2 दबाएँ।`;

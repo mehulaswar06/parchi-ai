@@ -17,7 +17,7 @@ export async function synthesize(text: string, lang: AudioLang, languageCode: st
   const call = (languageCode: string | null) => fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(cfg.voices[lang])}?output_format=mp3_44100_128`, {
     method: "POST",
     headers: { "xi-api-key": elevenLabsKey(), "content-type": "application/json", accept: "audio/mpeg" },
-    body: JSON.stringify({ text, model_id: cfg.model, ...(languageCode ? { language_code: languageCode } : {}), voice_settings: { stability: 0.6, similarity_boost: 0.75, speed: 0.9 } }),
+    body: JSON.stringify({ text, model_id: cfg.model, ...(languageCode ? { language_code: languageCode } : {}), voice_settings: { stability: 0.6, similarity_boost: 0.75, speed: 0.85 } }),
     signal: AbortSignal.timeout(TTS_LIMITS.timeoutMs),
   });
   let res: Response;

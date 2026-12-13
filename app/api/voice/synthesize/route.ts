@@ -49,7 +49,7 @@ async function synthesize(voice: string, model: string, text: string, languageCo
   return fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voice)}?output_format=mp3_44100_128`, {
     method: "POST",
     headers: { "xi-api-key": elevenLabsKey(), "content-type": "application/json", accept: "audio/mpeg" },
-    body: JSON.stringify({ text, model_id: model, ...(languageCode ? { language_code: languageCode } : {}), voice_settings: { stability: 0.6, similarity_boost: 0.75, speed: 0.9 } }),
+    body: JSON.stringify({ text, model_id: model, ...(languageCode ? { language_code: languageCode } : {}), voice_settings: { stability: 0.6, similarity_boost: 0.75, speed: 0.85 } }),
     signal: AbortSignal.timeout(TTS_LIMITS.timeoutMs),
   });
 }

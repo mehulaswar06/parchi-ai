@@ -139,6 +139,10 @@ assert.ok(hiTxt.includes("पैरासिटामोल छह सौ पच
 assert.ok(hiTxt.includes("एज़िथ्रोमाइसिन पाँच सौ मिलीग्राम, एक गोली, दिन में एक बार, तीन दिन तक")); // no timing invented
 assert.ok(!/\d/.test(hiTxt.replace(/Garam paani se gargle\./, "")), "all numbers spoken as words");
 assert.ok(!/(bukhar|fever|infection|बुखार)/i.test(hiTxt), "no diagnosis/indication added to patient audio");
+// Greeting: full name (demo marker removed), medicine count in words, no "sample/demo" wording.
+assert.ok(hiTxt.startsWith(`नमस्ते Asha Kumari जी। आपके डॉक्टर ने आपके लिए ${numberToWords(sd.medicines.length, "hi")} दवाइयाँ लिखी हैं।`), hiTxt.slice(0, 80));
+assert.ok(!/(नमूना|नमुना|डेमो|demo|sample|synthetic)/i.test(hiTxt));
 const mrTxt = scriptToSpeech(buildPatientScript(sd, { name: "Asha" }, "mr", { spoken: true }));
 assert.ok(mrTxt.includes("सहाशे पन्नास मिलीग्रॅम") && mrTxt.includes("पाच दिवसांनी"));
+assert.ok(mrTxt.startsWith("नमस्कार Asha. तुमच्या डॉक्टरांनी") && !/(नमुना|डेमो)/.test(mrTxt));
 console.log("SPOKEN SCRIPT CHECKS PASSED");
